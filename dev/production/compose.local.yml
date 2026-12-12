@@ -1,0 +1,16 @@
+# Local x86-64 production-topology verification. Use a separate Compose project.
+services:
+  web:
+    platform: linux/amd64
+    ports: !override
+      - "127.0.0.1:18443:443"
+  api:
+    platform: linux/amd64
+    cpus: 2
+    environment:
+      LLM_API_KEY: ""
+      LLM_FREE_PLAN_CONFIRMED: "0"
+  postgres:
+    platform: linux/amd64
+  qdrant:
+    platform: linux/amd64

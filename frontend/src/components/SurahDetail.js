@@ -1,0 +1,75 @@
+import React, { useState } from 'react';
+import { useLibrary } from '../api';
+import './Library.css';
+
+const PAGE_SIZE = 50;
+
+export default function SurahDetail({ section, onBack }) {
+  const [offset, setOffset] = useState(0);
+  const { data, error } = useLibrary(`/library/quran/${section.id}?limit=${PAGE_SIZE}&offset=${offset}`);
+  const items = data?.items || [];
+  return (
+    <section className="library-page" aria-labelledby="surah-heading">
+      <header className="library-head detail-head">
+        <button type="button" className="back-button" onClick={onBack}>← All surahs</button>
+        <div>
+          <p className="eyebrow">Quran · Surah {section.id}</p>
+          <h1 id="surah-heading">{section.name_en || section.name_ar || `Surah ${section.id}`}</h1>
+          {section.name_ar && <p className="library-lede scriptural-name" lang="ar" dir="rtl">{section.name_ar}</p>}
+        </div>
+      </header>
+      {error && <p className="library-status error" role="alert">{error}</p>}
+      {!error && !data && <p className="library-status" role="status">Loading passages…</p>}
+      {data && !items.length && <p className="library-status">No passages on this page.</p>}
+      <div className="passage-list">
+        {items.map(item => (
+          <article className="passage-card" key={item.id}>
+            <header className="passage-head">
+              <h2>{item.reference}</h2>
+              {item.number != null && <span className="passage-number">Ayah {item.number}</span>}
+            </header>
+            <div className="passage-languages">
+              <div>
+                <span className="language-label">Arabic</span>
+                <p className="text-ar" lang="ar" dir="rtl">{item.arabic_text}</p>
+              </div>
+              <div>
+                <span className="language-label">Urdu</span>
+                <p className="text-ur" lang="ur" dir="rtl">{item.urdu_text}</p>
+              </div>
+              <div>
+                <span className="language-label">English</span>
+                <p className="text-en" lang="en" dir="ltr">{item.english_text}</p>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+      {data && (items.length > 0 || offset > 0) && (
+        <nav className="pagination" aria-label="Passage pages">
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={offset === 0}
+            onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+          >
+            Previous
+          </button>
+          <span className="pagination-label">
+            {items.length
+              ? `Passages ${offset + 1}–${offset + items.length}`
+              : 'No passages at this offset'}
+          </span>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={data.next_offset == null}
+            onClick={() => setOffset(data.next_offset)}
+          >
+            Next
+          </button>
+        </nav>
+      )}
+    </section>
+  );
+}

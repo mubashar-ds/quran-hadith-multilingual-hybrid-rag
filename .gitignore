@@ -1,0 +1,91 @@
+# Private environment configuration
+.env
+.env.*
+!.env.example
+
+# Python runtime, virtual environments and caches
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.ipynb_checkpoints/
+
+# Local logs and generated frontend output
+*.log
+/backend/logs/
+/logs/
+node_modules/
+/frontend/build/
+/frontend/dist/
+/frontend/coverage/
+
+# Local data, database storage and model downloads
+/AL Quran Datasets/
+/AL Hadith Datasets/
+/dev/pg_data/
+/dev/qdrant_data/
+/dev/postgres_data/
+/dev/qdrant_storage/
+/pg_data/
+/qdrant_data/
+/qdrant_storage/
+/models/
+/backend/model_cache/
+/model_cache/
+.cache/
+*.sqlite3
+*.sqlite
+*_Embeddings_Qdrant.jsonl
+
+# Local binaries and development archives
+/backend/ngrok-*.tgz
+/dev/archives/
+/dev/bin/
+/backend/ngrok
+/backend/ngrok.exe
+
+# Local editor and agent state
+/.idea/
+/.vscode/
+/.codex/
+/.github/modernize/.runtime/
+*.code-workspace
+
+# Local corpus inputs, generated payloads and archives
+/local-data/
+/datasets/
+/embeddings/
+/frontend/src/dataset/
+*.safetensors
+*.pt
+*.bin
+*.dump
+*.zip
+*.tar
+*.tar.gz
+
+# Cloud credentials and infrastructure state
+.ssh/
+.oci/
+.oracle/
+*.pem
+*.ppk
+id_rsa*
+id_ed25519*
+id_ecdsa*
+id_dsa*
+*.key
+*.p12
+*.pfx
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log

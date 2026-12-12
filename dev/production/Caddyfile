@@ -1,0 +1,36 @@
+{$SITE_HOST} {
+	encode zstd gzip
+
+	@search {
+		method POST
+		path /search /answer
+	}
+	handle @search {
+		request_body {
+			max_size 8192
+		}
+		reverse_proxy api:8000 {
+			transport http {
+				response_header_timeout 35s
+			}
+		}
+	}
+
+	@status {
+		method GET
+		path /dataset /health
+	}
+	handle @status {
+		reverse_proxy api:8000
+	}
+
+	@backend path /search /answer /dataset /health /library /library/* /docs /redoc /openapi.json
+	handle @backend {
+		respond 404
+	}
+
+	handle {
+		root * /srv
+		file_server
+	}
+}

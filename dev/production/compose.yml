@@ -1,0 +1,115 @@
+x-bounded-logging: &bounded-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  web:
+    platform: linux/arm64
+    build:
+      context: ../..
+      dockerfile: dev/production/Dockerfile
+      target: web
+    environment:
+      SITE_HOST: ${SITE_HOST:?Set the public DNS hostname}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    logging: *bounded-logging
+
+  api:
+    platform: linux/arm64
+    build:
+      context: ../..
+      dockerfile: dev/production/Dockerfile
+      target: api
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the new fictional database password}
+      CORS_ORIGINS: ""
+      BGE_M3_MODEL_DIR: /model
+      HF_HOME: /home/app/.cache/huggingface
+      BGE_M3_THREADS: "2"
+      TOKENIZERS_PARALLELISM: "false"
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_FREE_PLAN_CONFIRMED: ${LLM_FREE_PLAN_CONFIRMED:-0}
+      LLM_DAILY_REQUESTS: ${LLM_DAILY_REQUESTS:-25}
+      LLM_DAILY_TOKENS: ${LLM_DAILY_TOKENS:-25000}
+    volumes:
+      - type: bind
+        source: ${BGE_M3_MODEL_DIR:?Set the absolute verified checkpoint path}
+        target: /model
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [edge, stores]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json, urllib.request as u; r=json.load(u.urlopen('http://127.0.0.1:8000/dataset', timeout=4)); assert r['kind']=='fictional_demo' and r['consistent'] and r['indexed_passages']==3"]
+      interval: 30s
+      timeout: 5s
+      start_period: 120s
+      retries: 3
+    mem_limit: 5g
+    restart: unless-stopped
+    logging: *bounded-logging
+
+  postgres:
+    platform: linux/arm64
+    image: postgres:15-bookworm
+    environment:
+      POSTGRES_USER: synthetic_phase5_demo
+      POSTGRES_DB: fictional_demo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the new fictional database password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [stores]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "synthetic_phase5_demo", "-d", "fictional_demo"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+    logging: *bounded-logging
+
+  qdrant:
+    platform: linux/arm64
+    image: qdrant/qdrant:v1.15.1
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks: [stores]
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/6333; printf 'GET /readyz HTTP/1.0\\r\\n\\r\\n' >&3; head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+    logging: *bounded-logging
+
+networks:
+  edge:
+  stores:
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_data:
+  qdrant_data:
