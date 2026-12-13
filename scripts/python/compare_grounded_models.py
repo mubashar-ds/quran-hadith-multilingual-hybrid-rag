@@ -26,7 +26,7 @@ RATES = {"openai/gpt-oss-20b": (0.17, 0.36), "qwen/qwen3.8-27b": (0.80, 4.00), "
 
 async def run(key):
     for model in MODELS:
-        provider = GroqClient(key, model)
+        provider = GroqClient(key, model, completion_tokens=1024)
         try:
             for language, (evidence, supported, missing) in CASES.items():
                 synthesis_questions = {
@@ -53,7 +53,7 @@ async def run(key):
                         if case == "cross_language" and language == "en":
                             other = "\u0645\u0648\u0639\u062f \u0627\u0646\u0637\u0644\u0627\u0642 \u0627\u0644\u062d\u0627\u0641\u0644\u0629 14:20."
                         notes.append(note(2, other))
-                    messages, passages = prepare_context(question, language, notes)
+                    messages, passages = prepare_context(question, language, notes, fictional=True)
                     report = {"model": model, "language": language, "case": case}
                     started = perf_counter()
                     try:
@@ -75,7 +75,9 @@ async def run(key):
                             if case in ("multi_source", "cross_language"):
                                 report["expected_behavior"] = report["expected_behavior"] and (
                                     "14:20" in answer.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"))
-                                    and {claim["source_id"] for claim in claims} == {"synthetic-1", "synthetic-2"}
+                                    and {
+                                        citation["source_id"] for claim in claims for citation in claim["citations"]
+                                    } == {"synthetic-1", "synthetic-2"}
                                 )
                             report["human_review"] = "pending"
                         if completion.usage is not None:

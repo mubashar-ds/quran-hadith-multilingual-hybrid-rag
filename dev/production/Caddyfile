@@ -18,13 +18,13 @@
 
 	@status {
 		method GET
-		path /dataset /health
+		path /dataset /health /ready {$RAG_LIBRARY_PATHS:/dataset}
 	}
 	handle @status {
 		reverse_proxy api:8000
 	}
 
-	@backend path /search /answer /dataset /health /library /library/* /docs /redoc /openapi.json
+	@backend path /search /answer /dataset /health /ready /library /library/* /docs /redoc /openapi.json
 	handle @backend {
 		respond 404
 	}

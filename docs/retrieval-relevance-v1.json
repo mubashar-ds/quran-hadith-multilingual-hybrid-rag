@@ -1,0 +1,206 @@
+{
+  "schema_version": 1,
+  "notes": "Reference judgments checked against the local canonical snapshot before running the full matrix. Thematic labels are incomplete and provisional. Exact-reference labels are complete by the stated identity criterion.",
+  "queries": [
+    {
+      "id": "en-hardship",
+      "language": "en",
+      "corpus": "both",
+      "query": "What does Islam teach about patience during hardship?",
+      "labels": [
+        {
+          "reference": "Quran 16:127",
+          "judgment": "relevant",
+          "reason": "Calls for patience and reliance on God amid distress."
+        },
+        {
+          "reference": "Quran 2:153",
+          "judgment": "relevant",
+          "reason": "Prescribes patience and prayer as a response."
+        },
+        {
+          "reference": "Quran 2:155",
+          "judgment": "relevant",
+          "reason": "Directly links trials and loss with patience."
+        },
+        {
+          "reference": "Quran 2:156",
+          "judgment": "relevant",
+          "reason": "Describes a response at the time of disaster."
+        },
+        {
+          "reference": "Sahih al-Bukhari 1302 (HadithAPI)",
+          "judgment": "relevant",
+          "reason": "Addresses patience at the onset of calamity."
+        }
+      ],
+      "stratum": "thematic",
+      "complete": false
+    },
+    {
+      "id": "ar-patience",
+      "language": "ar",
+      "corpus": "both",
+      "query": "ما فضل الصبر في الإسلام؟",
+      "labels": [
+        {
+          "reference": "Quran 39:10",
+          "judgment": "relevant",
+          "reason": "Explicitly states the reward for those who are patient."
+        },
+        {
+          "reference": "Quran 2:153",
+          "judgment": "relevant",
+          "reason": "States the divine support associated with patience."
+        },
+        {
+          "reference": "Quran 2:155",
+          "judgment": "relevant",
+          "reason": "Offers good tidings to the patient amid tests."
+        },
+        {
+          "reference": "Quran 2:157",
+          "judgment": "relevant",
+          "reason": "Describes mercy and guidance for the patient in the preceding verses."
+        },
+        {
+          "reference": "Sahih al-Bukhari 1302 (HadithAPI)",
+          "judgment": "relevant",
+          "reason": "Relevant practical teaching about patience, with limited coverage of its rewards."
+        }
+      ],
+      "stratum": "thematic",
+      "complete": false
+    },
+    {
+      "id": "ur-parents",
+      "language": "ur",
+      "corpus": "hadith",
+      "query": "اسلام میں والدین کے ساتھ حسن سلوک کے بارے میں کیا تعلیمات ہیں؟",
+      "labels": [
+        {
+          "reference": "Sahih al-Bukhari 5971 (HadithAPI)",
+          "judgment": "relevant",
+          "reason": "Gives priority to good companionship with parents."
+        },
+        {
+          "reference": "Sahih al-Bukhari 5970 (HadithAPI)",
+          "judgment": "relevant",
+          "reason": "Ranks dutiful conduct toward parents among the best deeds."
+        },
+        {
+          "reference": "Sahih al-Bukhari 527 (HadithAPI)",
+          "judgment": "relevant",
+          "reason": "Explicitly identifies being good and dutiful to parents."
+        },
+        {
+          "reference": "Sahih al-Bukhari 5972 (HadithAPI)",
+          "judgment": "relevant",
+          "reason": "Prioritizes service to one's living parents in the described circumstances."
+        },
+        {
+          "reference": "Sahih al-Bukhari 6648 (HadithAPI)",
+          "judgment": "nonrelevant",
+          "reason": "Discusses swearing by fathers and gives no guidance on treating parents well."
+        }
+      ],
+      "stratum": "thematic",
+      "complete": false
+    },
+    {
+      "id": "en-intentions",
+      "language": "en",
+      "corpus": "hadith",
+      "query": "What determines the reward for a person's deeds and their migration?",
+      "labels": [
+        {
+          "reference": "Sahih al-Bukhari 1 (HadithAPI)",
+          "judgment": "relevant",
+          "reason": "Directly connects reward for actions and migration to the intention."
+        }
+      ],
+      "stratum": "thematic",
+      "complete": false
+    },
+    {
+      "id": "ar-zakat",
+      "language": "ar",
+      "corpus": "quran",
+      "query": "من هي الفئات التي تستحق أموال الزكاة؟",
+      "labels": [
+        {
+          "reference": "Quran 9:60",
+          "judgment": "relevant",
+          "reason": "Explicitly enumerates categories eligible for zakat."
+        }
+      ],
+      "stratum": "thematic",
+      "complete": false
+    },
+    {
+      "id": "ur-fasting",
+      "language": "ur",
+      "corpus": "quran",
+      "query": "رمضان کے روزے کیوں فرض کیے گئے اور سفر یا بیماری کی صورت میں کیا رعایت ہے؟",
+      "labels": [
+        {
+          "reference": "Quran 2:183",
+          "judgment": "relevant",
+          "reason": "States the prescription and purpose of fasting."
+        },
+        {
+          "reference": "Quran 2:185",
+          "judgment": "relevant",
+          "reason": "Addresses Ramadan fasting and the illness and travel concession."
+        }
+      ],
+      "stratum": "thematic",
+      "complete": false
+    },
+    {
+      "id": "en-ref",
+      "language": "en",
+      "corpus": "quran",
+      "query": "Find the exact reference Quran 17:23.",
+      "labels": [
+        {
+          "reference": "Quran 17:23",
+          "judgment": "relevant",
+          "reason": "The exact Quran chapter-and-verse identifier named by the query."
+        }
+      ],
+      "stratum": "exact_reference",
+      "complete": true
+    },
+    {
+      "id": "ar-ref",
+      "language": "ar",
+      "corpus": "quran",
+      "query": "اعرض الآية رقم 60 من سورة التوبة فقط.",
+      "labels": [
+        {
+          "reference": "Quran 9:60",
+          "judgment": "relevant",
+          "reason": "The exact verse number in the named chapter."
+        }
+      ],
+      "stratum": "exact_reference",
+      "complete": true
+    },
+    {
+      "id": "ur-ref",
+      "language": "ur",
+      "corpus": "hadith",
+      "query": "صحیح بخاری میں حدیث نمبر 5971 تلاش کریں۔",
+      "labels": [
+        {
+          "reference": "Sahih al-Bukhari 5971 (HadithAPI)",
+          "judgment": "relevant",
+          "reason": "The exact narration identifier named by the query in this HadithAPI index."
+        }
+      ],
+      "stratum": "exact_reference",
+      "complete": true
+    }
+  ]
+}

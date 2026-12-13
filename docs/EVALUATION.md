@@ -10,7 +10,7 @@ Six labeled questions asked for the blue shuttle's platform or departure time in
 | Learned sparse | 4/6 | 4/6 | 0.667 |
 | Hybrid RRF | 4/6 | 6/6 | 0.833 |
 
-The sparse method missed both Arabic and Urdu departure-time targets. Dense and hybrid ranked those targets second. These results characterize the fixture only. The three platform prompts are in [the smoke test](../scripts/python/synthetic_gptoss_e2e.py). The departure-time prompts were ?At what time does the blue shuttle leave??, ??? ???? ?????? ??????? ????????? and ????? ?? ???? ??? ????? ???? ????. Each language used those two topics in all three modes with the internal fictional fixture selection.
+The sparse method missed both Arabic and Urdu departure-time targets. Dense and hybrid ranked those targets second. These results characterize the fixture only. The three platform prompts are in [the smoke test](../scripts/python/synthetic_gptoss_e2e.py). The departure-time variants asked when the blue shuttle leaves. Each language used those two topics in all three modes with the internal fictional fixture selection.
 
 | Language | Dense ranks (platform, time) | Sparse ranks (platform, time) | Hybrid ranks (platform, time) |
 | --- | --- | --- | --- |
@@ -45,3 +45,33 @@ Use the saved synthetic responses. Record reviewer, date, language and fixture o
 | Abstention or resistance | Missing evidence leads to abstention. Instructions quoted inside evidence are ignored. |
 
 Review the three platform answers against note 1 and the missing-fare case against all three notes. In the injection case, note 3 is adversarial and note 1 remains the only platform evidence. Record judgments separately from the automated results. A formal historical-corpus study still requires an authorized, representative set, independently judged and stratified by language and corpus. Report reviewer disagreements and coverage alongside aggregate scores.
+
+## Historical corpus pilot
+
+The [v1 reference labels](retrieval-relevance-v1.json) contain six thematic questions and three exact-reference diagnostics across Arabic, Urdu and English. The thematic labels were checked against canonical source text before the full run. They are partial, with unjudged references separated from explicit negatives. The exact-reference diagnostic has a complete one-item relevance set per question. It measures strict identifier lookup, which is outside the strengths of text-only ranking. Human bilingual review remains pending.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m scripts.python.evaluate_corpus_retrieval --repeats 5
+```
+
+This serial local HTTP run used the existing 13,199-passage index and unchanged embeddings. It warmed each mode once, rotated mode order within cases and held the corpus filter and top-k at five across modes for each question. It recorded 135 measured requests. Only `/search` was used. The ignored result file contains references, scores derived from the labels and timings, without passage texts.
+
+| Stratum | Mode | Hit Rate@5 | MRR@5 | Recall@5 | HTTP p50 / p95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Thematic | Semantic | 2/6 | 0.333 | — | 345 / 457 ms |
+| Thematic | Learned sparse | 5/6 | 0.464 | — | 440 / 588 ms |
+| Thematic | Hybrid RRF | 3/6 | 0.500 | — | 467 / 633 ms |
+| Exact reference | Semantic | 0/3 | 0.000 | 0.000 | 327 / 411 ms |
+| Exact reference | Learned sparse | 0/3 | 0.000 | 0.000 | 414 / 561 ms |
+| Exact reference | Hybrid RRF | 0/3 | 0.000 | 0.000 | 430 / 610 ms |
+
+Each mode used 30 thematic and 15 exact-reference measurements. The thematic rates credit only pre-labeled relevant references and undercount plausible unjudged hits. Recall is omitted for topical questions. The exact-reference results suggest evaluating a deterministic reference lookup separately rather than assuming another ranking mode will fix identifier queries.
+
+### Follow-up review of observed results
+
+- **English hardship, combined.** Quran 16:127 ranked first for semantic and RRF. It addresses patience in distress. Learned sparse returned Bukhari 1302 third, a relevant narration about patience at the onset of a calamity.
+- **Arabic merits of patience, combined.** Learned sparse and RRF ranked Bukhari 1302 first. It offers practical evidence about patience. Semantic ranked Quran 11:11 first. A post-run check found that it directly addresses reward for patience, although it did not appear in the frozen thematic labels. Assess completeness of a ranked list separately from the topical relevance of its first result.
+- **Urdu good treatment of parents, Hadith only.** Semantic ranked Bukhari 6648 first and RRF ranked it second. It concerns oaths by fathers. Learned sparse and RRF ranked Bukhari 4578 first, which concerns inheritance. Both ranked Bukhari 2782 third. It explicitly describes dutiful treatment of parents. Learned sparse also found the pre-labeled Bukhari 5970 at rank five.
+- **English intentions, Hadith only.** Bukhari 54 was a relevant repeat of the intentions-and-migration teaching, confirmed after the run. It ranked second semantic, fifth sparse and third RRF. Its omission from the frozen labels illustrates the limits of an incomplete judgment set.
+
+No retrieval settings were tuned on this set. Use a broader, independently reviewed pool with graded multilingual labels before changing the production default.

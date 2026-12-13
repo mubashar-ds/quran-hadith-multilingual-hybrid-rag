@@ -9,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from backend.api.models import Query, SearchResponse
 from backend.api.routes import search_quran
-from backend.services.grounding import prepare_context, validate_citations
+from backend.services.grounding import InvalidAttribution, matches_answer_script, prepare_context, validate_citations
 from backend.services.llm_service import ProviderFailure, Usage
 
 class BoundedAnswerRoute(APIRoute):
@@ -41,11 +41,16 @@ class AnswerQuery(Query):
     answer_language: Language = "en"
 
 
-class Claim(BaseModel):
-    text: str
+class Citation(BaseModel):
     source_id: str
     reference: str
     quote: str
+
+
+class Claim(Citation):
+    text: str
+    kind: Literal["source_statement", "synthesis"]
+    citations: list[Citation]
 
 
 class AnswerResponse(BaseModel):
@@ -80,7 +85,10 @@ async def answer(query: AnswerQuery, request: Request):
     elif provider is None:
         reason = "provider_not_configured"
     else:
-        messages, passages = prepare_context(retrieval.processed_query, query.answer_language, retrieval.top_results)
+        messages, passages = prepare_context(
+            retrieval.query.strip(), query.answer_language, retrieval.top_results,
+            fictional=retrieval.dataset_kind == "fictional_demo",
+        )
         if not passages:
             status, reason = "abstained", "no_usable_evidence"
         else:
@@ -89,11 +97,18 @@ async def answer(query: AnswerQuery, request: Request):
             try:
                 output = await provider.complete(messages)
                 response["usage"] = output.usage
-                response["claims"] = validate_citations(output.draft, passages)
-                status = output.draft.status
-                reason = "insufficient_evidence" if status == "abstained" else None
+                claims = validate_citations(output.draft, passages)
+                if not matches_answer_script(claims, query.answer_language):
+                    reason = "invalid_answer_language"
+                else:
+                    response["claims"] = claims
+                    status = output.draft.status
+                    reason = "insufficient_evidence" if status == "abstained" else None
             except ProviderFailure as error:
+                response["usage"] = error.usage
                 reason = str(error)
+            except InvalidAttribution:
+                reason = "invalid_attribution"
             except ValueError:
                 reason = "invalid_citations"
             finally:

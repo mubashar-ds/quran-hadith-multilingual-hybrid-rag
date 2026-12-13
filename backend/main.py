@@ -1,10 +1,13 @@
 import logging
 import os
+from collections import deque
 from contextlib import asynccontextmanager
 from pathlib import Path
+from time import monotonic
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from qdrant_client import QdrantClient
 
 from backend.api.answers import router as answers_router
@@ -31,7 +34,11 @@ async def lifespan(app):
     requested = frozenset(
         name.strip() for name in os.getenv("LLM_AUTHORIZED_CORPORA", "").split(",") if name.strip()
     )
-    app.state.llm_authorized_corpora = requested if requested <= {"quran", "hadith"} else frozenset()
+    corpus_mode = os.getenv("RAG_CORPUS_MODE") == "1"
+    generation_enabled = not corpus_mode or os.getenv("RAG_CORPUS_GENERATION") == "1"
+    app.state.llm_authorized_corpora = (
+        requested if generation_enabled and requested <= {"quran", "hadith"} else frozenset()
+    )
     try:
         if app.state.llm_authorized_corpora:
             try:
@@ -52,6 +59,33 @@ async def lifespan(app):
             app.state.qdrant.close()
 
 
+def install_public_limits(application):
+    recent_requests = deque()
+    active = 0
+
+    @application.middleware("http")
+    async def limit_search(request, call_next):
+        nonlocal active
+        if request.method != "POST" or request.scope["path"] not in {"/search", "/answer"}:
+            return await call_next(request)
+
+        now = monotonic()
+        while recent_requests and now - recent_requests[0] >= 60:
+            recent_requests.popleft()
+        if active >= 2 or len(recent_requests) >= 30:
+            return JSONResponse(
+                {"detail": "The retrieval service is busy. Try again shortly."},
+                status_code=429, headers={"Retry-After": "5"},
+            )
+
+        active += 1
+        recent_requests.append(now)
+        try:
+            return await call_next(request)
+        finally:
+            active -= 1
+
+
 app = FastAPI(title="Quran and Bukhari Retrieval API", version="4.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware, allow_origins=CORS_ORIGINS,
@@ -60,3 +94,5 @@ app.add_middleware(
 app.include_router(router)
 app.include_router(library_router)
 app.include_router(answers_router)
+if os.getenv("RAG_CORPUS_MODE") == "1":
+    install_public_limits(app)

@@ -19,7 +19,7 @@ from qdrant_client import QdrantClient, models
 from backend.main import app
 from backend.services import postgres_service, qdrant_service
 from backend.services.embedding_service import validate_sparse
-from backend.services.llm_service import Completion, Draft, DraftClaim, GroqClient, PRIMARY_MODEL
+from backend.services.llm_service import Completion, Draft, DraftCitation, DraftClaim, GroqClient, PRIMARY_MODEL
 from backend.services.qdrant_service import point_id
 
 DENSE = [1.0] + [0.0] * 1023
@@ -229,9 +229,9 @@ class DryRunProvider:
         )
         quote = passage["text"][:160].strip()
         return Completion(Draft(status="answered", claims=[DraftClaim(
-            text=f"Dry-run synthetic claim based on the supplied note: {quote}",
-            evidence_id=passage["evidence_id"],
-            quote=quote,
+            text=quote,
+            kind="source_statement",
+            citations=[DraftCitation(evidence_id=passage["evidence_id"], quote=quote)],
         )]), None)
 
 

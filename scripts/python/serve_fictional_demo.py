@@ -3,16 +3,14 @@ import asyncio
 import json
 import os
 import sys
-from collections import deque
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
-from time import monotonic, sleep
+from time import sleep
 
 from psycopg2 import OperationalError
 
 import uvicorn
 from dotenv import dotenv_values
-from fastapi.responses import JSONResponse
 from qdrant_client import models
 
 PRODUCTION = __name__ == "__main__" and sys.argv[1:] == ["--production"]
@@ -27,7 +25,7 @@ if __name__ == "__main__":
         QDRANT_COLLECTION="fictional_transit_demo_v1", LLM_AUTHORIZED_CORPORA="",
     )
 
-from backend.main import app
+from backend.main import app, install_public_limits
 from backend.services import postgres_service as pg, qdrant_service as q
 from backend.services.llm_service import GroqClient, PRIMARY_MODEL, ProviderFailure
 from scripts.python.synthetic_gptoss_e2e import CASES, NOTES, payload_for
@@ -132,33 +130,6 @@ async def demo_lifespan(application):
             )
             state.llm_authorized_corpora = frozenset({"hadith"})
         yield
-
-
-def install_public_limits(application):
-    recent_requests = deque()
-    active = 0
-
-    @application.middleware("http")
-    async def limit_search(request, call_next):
-        nonlocal active
-        if request.method != "POST" or request.scope["path"] not in {"/search", "/answer"}:
-            return await call_next(request)
-
-        now = monotonic()
-        while recent_requests and now - recent_requests[0] >= 60:
-            recent_requests.popleft()
-        if active >= 2 or len(recent_requests) >= 30:
-            return JSONResponse(
-                {"detail": "The demo is busy. Try again shortly."},
-                status_code=429, headers={"Retry-After": "5"},
-            )
-
-        active += 1
-        recent_requests.append(now)
-        try:
-            return await call_next(request)
-        finally:
-            active -= 1
 
 
 if __name__ == "__main__":

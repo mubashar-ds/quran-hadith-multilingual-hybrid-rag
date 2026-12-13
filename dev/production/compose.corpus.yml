@@ -1,0 +1,56 @@
+name: rag-authorized-corpus
+
+services:
+  web:
+    platform: linux/amd64
+    build:
+      args:
+        FICTIONAL_DEMO: "0"
+    environment:
+      SITE_HOST: https://localhost
+      RAG_LIBRARY_PATHS: /library /library/*
+    ports: !override
+      - "127.0.0.1:19443:443"
+    networks: [edge, ingress]
+    mem_limit: 128m
+
+  api:
+    platform: linux/amd64
+    build:
+      target: corpus-api
+    command: ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
+    environment:
+      RAG_CORPUS_MODE: "1"
+      RAG_CORPUS_GENERATION: "0"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: corpus_rag
+      POSTGRES_DB: authorized_corpus
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: authorized_quran_bukhari_v1
+      LLM_API_KEY: ""
+      LLM_AUTHORIZED_CORPORA: ""
+      LLM_FREE_PLAN_CONFIRMED: "0"
+    networks: !override [ingress, stores]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=4).close()"]
+    cpus: 2
+
+  postgres:
+    platform: linux/amd64
+    image: postgres:15.20-bookworm
+    environment:
+      POSTGRES_USER: corpus_rag
+      POSTGRES_DB: authorized_corpus
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "corpus_rag", "-d", "authorized_corpus"]
+    mem_limit: 768m
+
+  qdrant:
+    platform: linux/amd64
+    image: qdrant/qdrant:v1.16.3
+    mem_limit: 1g
+
+networks:
+  ingress:
+    internal: true

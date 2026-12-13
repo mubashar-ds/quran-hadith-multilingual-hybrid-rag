@@ -6,6 +6,11 @@ import TechnicalDetails from './TechnicalDetails';
 const CORPUS_LABELS = { quran: 'Quran', hadith: 'Sahih al-Bukhari', both: 'Combined corpus' };
 const MODE_LABELS = { semantic: 'Semantic', lexical: 'Learned sparse', hybrid: 'Hybrid RRF' };
 const LANGUAGE_LABELS = { en: 'English', ar: 'Arabic', ur: 'Urdu' };
+const CLAIM_LABELS = {
+  en: { source_statement: 'Source statement', synthesis: 'Interpretive synthesis' },
+  ar: { source_statement: '\u0645\u0627 \u064a\u0630\u0643\u0631\u0647 \u0627\u0644\u0645\u0635\u062f\u0631', synthesis: '\u062e\u0644\u0627\u0635\u0629 \u062a\u0641\u0633\u064a\u0631\u064a\u0629' },
+  ur: { source_statement: '\u0645\u0627\u062e\u0630 \u06a9\u0627 \u0628\u06cc\u0627\u0646', synthesis: '\u062a\u0641\u0633\u06cc\u0631\u06cc \u062e\u0644\u0627\u0635\u06c1' },
+};
 const RTL_LANGUAGES = new Set(['ar', 'ur']);
 const SCORE_NOTES = {
   hybrid: 'RRF scores order passages by reciprocal rank fusion. They are not probabilities or confidence values.',
@@ -42,9 +47,21 @@ const FALLBACK_REASONS = {
     title: 'The provider is unavailable',
     body: 'The generated answer could not be completed. The retrieved sources are unchanged.',
   },
+  provider_output_limit: {
+    title: 'The answer reached its generation limit',
+    body: 'The provider did not return a complete answer. You can still inspect the retrieved evidence.',
+  },
   invalid_provider_output: {
     title: 'The provider returned an unusable response',
     body: 'The output did not match the bounded answer schema. The retrieved sources are unchanged.',
+  },
+  invalid_answer_language: {
+    title: 'The answer did not use the requested writing system',
+    body: 'The generated explanation was withheld. The retrieved evidence remains available.',
+  },
+  invalid_attribution: {
+    title: 'The answer used an unverified source attribution',
+    body: 'The generated explanation was withheld. The cited source texts remain available below.',
   },
   invalid_citations: {
     title: 'The generated citations did not pass validation',
@@ -188,25 +205,34 @@ function AnswerPanel({ answer, answerLanguage, onCite }) {
       <div className="answer-body" lang={answerLanguage} dir={direction}>
         {answer.claims.map((claim, index) => (
           <article className="claim" key={`${claim.source_id}-${index}`}>
-            <p className="claim-text">{claim.text}</p>
-            <a
-              className="citation-link"
-              href={`#evidence-${claim.source_id}`}
-              aria-label={`Open cited source: ${claim.reference}`}
-              onClick={event => {
-                event.preventDefault();
-                onCite(claim.source_id);
-              }}
-            >
-              <span className="citation-number" aria-hidden="true">{index + 1}</span>
-              <span>{claim.reference}</span>
-            </a>
-            {claim.quote && (
-              <div className="claim-quote">
-                <span className="quote-label">Exact excerpt</span>
-                <blockquote dir="auto">{claim.quote}</blockquote>
-              </div>
+            {CLAIM_LABELS[answerLanguage]?.[claim.kind] && (
+              <span className="quote-label">{CLAIM_LABELS[answerLanguage][claim.kind]}</span>
             )}
+            <p className="claim-text">{claim.text}</p>
+            {(claim.citations || [claim]).map((citation, citationIndex) => (
+              <React.Fragment key={citation.source_id}>
+                <a
+                  className="citation-link"
+                  href={`#evidence-${citation.source_id}`}
+                  aria-label={`Open cited source: ${citation.reference}`}
+                  onClick={event => {
+                    event.preventDefault();
+                    onCite(citation.source_id);
+                  }}
+                >
+                  <span className="citation-number" aria-hidden="true">
+                    {citationIndex === 0 ? index + 1 : `${index + 1}.${citationIndex + 1}`}
+                  </span>
+                  <span>{citation.reference}</span>
+                </a>
+                {citation.quote && (
+                  <div className="claim-quote">
+                    <span className="quote-label">Exact excerpt</span>
+                    <blockquote dir="auto">{citation.quote}</blockquote>
+                  </div>
+                )}
+              </React.Fragment>
+            ))}
           </article>
         ))}
       </div>

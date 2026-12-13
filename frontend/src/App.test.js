@@ -179,6 +179,50 @@ test('requests a grounded answer, renders RTL citations and exposes technical de
   expect(screen.getByText('gpt-oss-20b')).toBeInTheDocument();
 });
 
+test('shows both sources and their exact excerpts for a synthesis claim', async () => {
+  const primary = answerResponse.claims[0];
+  const secondary = {
+    source_id: 'fixture-2', reference: 'Second fictional note', quote: 'A second exact excerpt',
+  };
+  global.fetch = mockApi({ '/answer': () => ok({
+    ...answerResponse, answer_language: 'en',
+    claims: [{ ...primary, kind: 'synthesis', citations: [primary, secondary] }],
+    retrieval: {
+      ...answerResponse.retrieval, top_results: [
+        ...answerResponse.retrieval.top_results,
+        { ...answerResponse.retrieval.top_results[0], id: secondary.source_id, reference: secondary.reference },
+      ],
+    },
+  }) });
+  render(<App />);
+  fireEvent.click(screen.getByRole('radio', { name: 'Grounded answer' }));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'Fictional query' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate answer' }));
+
+  expect(await screen.findByText('Interpretive synthesis')).toBeInTheDocument();
+  const citation = screen.getByRole('link', { name: 'Open cited source: Second fictional note' });
+  fireEvent.click(citation);
+  expect(document.getElementById('evidence-fixture-2')).toHaveAttribute('open');
+  expect(screen.getByText('A second exact excerpt')).toBeInTheDocument();
+});
+
+test.each([
+  ['ar', '\u0645\u0627 \u064a\u0630\u0643\u0631\u0647 \u0627\u0644\u0645\u0635\u062f\u0631', '\u062e\u0644\u0627\u0635\u0629 \u062a\u0641\u0633\u064a\u0631\u064a\u0629'],
+  ['ur', '\u0645\u0627\u062e\u0630 \u06a9\u0627 \u0628\u06cc\u0627\u0646', '\u062a\u0641\u0633\u06cc\u0631\u06cc \u062e\u0644\u0627\u0635\u06c1'],
+])('renders both %s claim labels in RTL', async (language, sourceLabel, synthesisLabel) => {
+  const claim = answerResponse.claims[0];
+  global.fetch = mockApi({ '/answer': () => ok({
+    ...answerResponse, answer_language: language,
+    claims: [{ ...claim, kind: 'source_statement' }, { ...claim, kind: 'synthesis' }],
+  }) });
+  render(<App />);
+  fireEvent.click(screen.getByRole('radio', { name: 'Grounded answer' }));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'Fictional query' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate answer' }));
+  expect((await screen.findByText(sourceLabel)).closest('[dir="rtl"]')).toHaveAttribute('lang', language);
+  expect(screen.getByText(synthesisLabel).closest('[dir="rtl"]')).toHaveAttribute('lang', language);
+});
+
 test('preserves evidence when the local generation budget is exhausted', async () => {
   global.fetch = mockApi({ '/answer': () => ok({
     status: 'retrieval_only', reason: 'provider_budget_exhausted', answer_language: 'en',

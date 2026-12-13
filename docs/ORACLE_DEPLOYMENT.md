@@ -1,10 +1,14 @@
-# Oracle Cloud Always Free deployment
+# Oracle Cloud deployment
 
-The production stack serves three fictional transit notes with independent PostgreSQL and Qdrant volumes. Historical corpus payloads and derived vectors stay local. Only Caddy publishes ports. Hosted generation starts disabled.
+The owner verified separate fictional and actual-corpus stacks on a private Dubai VM.Standard.E5.Flex host with Ubuntu 24.04 x86-64, two vCPUs, 8 GB nominal RAM and a 50 GB boot volume. Access uses Caddy HTTPS through an SSH tunnel. Temporary Oracle trial credits fund the current host. The private corpus stack and verification commands are described in the [authorized corpus runbook](AUTHORIZED_CORPUS_DEPLOYMENT.md). Public access remains gated by the [publication checklist](PUBLICATION.md#internet-facing-deployment-gates).
+
+## Historical ARM64 template
+
+The following ARM64 instructions document the original alternative design. The A1 instance was not provisioned or runtime-tested. The public DNS and ingress instructions below apply only to a separately approved fictional demonstration.
 
 ## Host
 
-Use an Always Free-eligible **Ubuntu 24.04 LTS AArch64** image, **VM.Standard.A1.Flex**, **2 OCPUs**, **12 GB RAM** and a **50 GB boot volume**. Use the prepared VCN, public subnet and internet gateway in the tenancy home region. The owner reports that Dubai returns out-of-capacity even for smaller A1 shapes. Wait for Always Free capacity and check tenancy quotas before creating an instance. [OCI Always Free limits](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) ? [OCI platform images](https://docs.oracle.com/en-us/iaas/Content/Compute/References/images.htm)
+Use an Always Free-eligible **Ubuntu 24.04 LTS AArch64** image, **VM.Standard.A1.Flex**, **2 OCPUs**, **12 GB RAM** and a **50 GB boot volume**. Use the prepared VCN, public subnet and internet gateway in the tenancy home region. The owner reports that Dubai returns out-of-capacity even for smaller A1 shapes. Wait for Always Free capacity and check tenancy quotas before creating an instance. [OCI Always Free limits](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) | [OCI platform images](https://docs.oracle.com/en-us/iaas/Content/Compute/References/images.htm)
 
 Once authorized, assign a public IP, point the DNS A record to it, and publish an AAAA record only if the IPv6 endpoint is reachable. Permit TCP 80 and 443 through the OCI network and host firewalls. Restrict TCP 22 to the operator's address. Leave 5432, 6333, 6334 and 8000 without public ingress. Caddy obtains and renews certificates and redirects HTTP. [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https)
 

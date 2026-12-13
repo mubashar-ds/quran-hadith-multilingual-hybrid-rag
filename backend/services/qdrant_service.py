@@ -16,6 +16,7 @@ def point_id(corpus: str, document_id: int) -> str:
 HADITH_FILTER = models.Filter(
     must=[models.FieldCondition(key="corpus", match=models.MatchValue(value="hadith"))]
 )
+QURAN_EXPECTED_COUNT = 6236
 HADITH_EXPECTED_COUNT = 6963
 FILTERS = {
     "quran": QURAN_FILTER,

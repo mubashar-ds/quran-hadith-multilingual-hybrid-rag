@@ -13,13 +13,22 @@ COPY scripts/sql/quran_postgres_table.sql ./scripts/sql/
 USER app
 CMD ["python", "-m", "scripts.python.serve_fictional_demo", "--production"]
 
+FROM api AS corpus-api
+USER root
+RUN pip install --no-cache-dir 'fastapi==0.162.1' 'starlette==1.10.0' && pip check
+COPY scripts/python/quran_postgresql_ingestion.py scripts/python/quran_qdrant_ingestion.py \
+    scripts/python/bukhari_ingestion.py scripts/python/bukhari_embeddings.py \
+    scripts/python/import_authorized_corpus.py ./scripts/python/
+USER app
+
 FROM node:22-bookworm-slim AS frontend
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/public ./public
 COPY frontend/src ./src
-ENV CI=true REACT_APP_API_URL=/ REACT_APP_FICTIONAL_DEMO=1
+ARG FICTIONAL_DEMO=1
+ENV CI=true REACT_APP_API_URL=/ REACT_APP_FICTIONAL_DEMO=${FICTIONAL_DEMO}
 RUN npm run build
 
 FROM caddy:2.11.9-alpine AS web

@@ -19,6 +19,8 @@ npm run build
 Pop-Location
 ```
 
+For a lightweight test-only setup, install `requirements-ci.txt` in a clean Python 3.11 environment, run `python -m pip check`, `python -m pytest -q tests`, and `python -m scripts.python.synthetic_gptoss_e2e --dry-run`. This is the backend path used by CI. The full development environment above is needed for local model inference. The workflow also runs npm from the frontend lockfile, builds with `CI=true`, and renders Compose without starting services.
+
 ## Provision authorized data outside the source tree
 
 Review [data provenance](../docs/DATA_PROVENANCE.md) first. Use absolute paths outside this repository or the ignored `local-data/` directory. The ingestion workflow expects the research shape and exact count of each accepted corpus. A different licensed corpus edition needs separate validation before using these manifests and IDs.

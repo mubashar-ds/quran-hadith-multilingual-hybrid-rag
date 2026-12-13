@@ -74,7 +74,7 @@ def load_vectors(client, directory, rows, batch_size):
         raise ValueError("Bukhari point coverage mismatch")
 
 
-def ingest(client, directory, data):
+def validated_inputs(directory, data):
     rows, audit = validated(data)
     manifest = json.loads((directory / "manifest.json").read_text())
     if (
@@ -93,6 +93,15 @@ def ingest(client, directory, data):
         raise ValueError("Bukhari manifest coverage mismatch")
     for _ in batches(directory, rows, manifest["batch"]):
         pass
+    return rows, manifest["batch"]
+
+
+def ingest(client, directory, data):
+    rows, batch_size = validated_inputs(directory, data)
+    return ingest_validated(client, directory, rows, batch_size)
+
+
+def ingest_validated(client, directory, rows, batch_size):
     expected = {k: tuple(row[col] for col in HADITH_COLUMNS) for k, row in rows.items()}
     assignments = ", ".join(f"{key} = EXCLUDED.{key}" for key in HADITH_COLUMNS[1:])
     with closing(connect()) as connection, connection, connection.cursor() as cursor:
@@ -112,7 +121,7 @@ def ingest(client, directory, data):
         cursor.execute(f"SELECT {HADITH_SELECT} FROM bukhari_hadith")
         if {row[0]: row for row in cursor.fetchall()} != expected:
             raise ValueError("Canonical Bukhari table does not match the validated subset")
-    load_vectors(client, directory, rows, manifest["batch"])
+    load_vectors(client, directory, rows, batch_size)
     return len(rows)
 
 

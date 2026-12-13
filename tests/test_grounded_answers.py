@@ -1,15 +1,16 @@
 """Synthetic, non-scriptural tests. No request leaves the process."""
 import asyncio
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.api import answers
-from backend.api.models import HadithResult, SearchResponse
+from backend.api.models import HadithResult, SearchResponse, VerseResult
 from backend.main import app
-from backend.services.grounding import INPUT_BYTE_BUDGET, prepare_context, validate_citations
+from backend.services.grounding import INPUT_BYTE_BUDGET, InvalidAttribution, prepare_context, validate_citations
 from backend.services.llm_service import Draft, GroqClient, PRIMARY_MODEL, ProviderFailure
 
 
@@ -23,7 +24,9 @@ def source(text="The observatory opens at seven.", number=1):
 
 
 def draft(text, quote, evidence_id="S1"):
-    return {"status": "answered", "claims": [{"text": text, "quote": quote, "evidence_id": evidence_id}]}
+    return {"status": "answered", "claims": [{
+        "kind": "source_statement", "text": text, "citations": [{"quote": quote, "evidence_id": evidence_id}],
+    }]}
 
 
 @pytest.fixture
@@ -47,6 +50,9 @@ def test_answer_endpoint_with_mock_provider(api, monkeypatch, language, answer):
 
     def handler(request):
         payload = json.loads(request.content)
+        assert payload["include_reasoning"] is False
+        assert payload["reasoning_effort"] == "low"
+        assert payload["max_completion_tokens"] == 1536
         assert payload["response_format"]["json_schema"]["strict"]
         question = json.loads(payload["messages"][1]["content"])
         assert question["answer_language"] == {"en": "English", "ar": "Arabic", "ur": "Urdu"}[language]
@@ -64,10 +70,11 @@ def test_answer_endpoint_with_mock_provider(api, monkeypatch, language, answer):
         assert result.status_code == 200
         body = result.json()
         assert body["status"] == "answered"
-        assert body["claims"][0] == {
-            "text": answer, "source_id": "fixture-1", "reference": "Synthetic note 1",
+        citation = {
+            "source_id": "fixture-1", "reference": "Synthetic note 1",
             "quote": "The observatory opens at seven.",
         }
+        assert body["claims"][0] == {**citation, "text": answer, "kind": "source_statement", "citations": [citation]}
         assert body["usage"]["total_tokens"] == 180
         assert body["latency_ms"].keys() == {"embedding", "retrieval", "hydration", "generation", "total"}
     finally:
@@ -142,7 +149,6 @@ def test_authorization_missing_evidence_and_request_bounds(api, monkeypatch):
 @pytest.mark.parametrize("mode", ["semantic", "lexical", "hybrid"])
 def test_answer_runs_the_existing_retrieval_path(monkeypatch, mode):
     from contextlib import closing
-    from types import SimpleNamespace
 
     from qdrant_client import QdrantClient, models
 
@@ -256,3 +262,194 @@ def test_fictional_provider_rejects_unapproved_question_and_evidence():
             await provider.close()
 
     asyncio.run(check())
+
+
+def test_synthesis_accepts_one_or_two_distinct_exact_excerpts():
+    first = source("The main exit closes at six.")
+    second = source("The east gate has a ramp and closes at eight.", number=2)
+    _, supplied = prepare_context("Where can visitors exit after seven?", "en", [first, second])
+    citations = [{"evidence_id": "S1", "quote": first.english_text},
+                 {"evidence_id": "S2", "quote": second.english_text}]
+    claim = {"text": "Together, the notices point to the east gate after seven.",
+             "kind": "synthesis", "citations": citations}
+    assert [item["source_id"] for item in validate_citations(
+        Draft(status="answered", claims=[claim]), supplied,
+    )[0]["citations"]] == ["fixture-1", "fixture-2"]
+    scoped = {**claim, "text": "Visitors will need another exit after six.", "citations": citations[:1]}
+    assert len(validate_citations(Draft(status="answered", claims=[scoped]), supplied)[0]["citations"]) == 1
+    for invalid in ([citations[0]] * 2, [citations[1] | {"evidence_id": "S1"}], [citations[0], {**citations[1], "quote": "Invented excerpt"}],
+                    [citations[0], {**citations[1], "evidence_id": "S99"}]):
+        with pytest.raises(ValueError):
+            validate_citations(Draft(status="answered", claims=[{**claim, "citations": invalid}]), supplied)
+
+
+@pytest.mark.parametrize(("first_outcome", "second_denied"), [
+    ("provider_rate_limited", False),
+    ("provider_output_limit", False),
+    ("invalid_provider_output", False),
+    ("provider_timeout", True),
+])
+def test_budget_settles_only_known_usage(first_outcome, second_denied):
+    calls = []
+
+    def handle(request):
+        calls.append(True)
+        if len(calls) == 1:
+            if first_outcome == "provider_rate_limited":
+                return httpx.Response(429)
+            if first_outcome == "provider_timeout":
+                raise httpx.ReadTimeout("No provider usage", request=request)
+            return httpx.Response(200, json={
+                "choices": [{"finish_reason": "length" if first_outcome == "provider_output_limit" else "stop",
+                             "message": {"content": "invalid"}}],
+                "usage": {"prompt_tokens": 75, "completion_tokens": 25},
+            })
+        return httpx.Response(200, json={
+            "choices": [{"finish_reason": "stop",
+                         "message": {"content": '{"status":"abstained","claims":[]}'}}],
+            "usage": {"total_tokens": 100},
+        })
+
+    async def check():
+        provider = GroqClient("synthetic-test-key", PRIMARY_MODEL, httpx.MockTransport(handle),
+                              token_budget=2200, request_budget=2)
+        try:
+            with pytest.raises(ProviderFailure, match=first_outcome):
+                await provider.complete([])
+            if second_denied:
+                with pytest.raises(ProviderFailure, match="provider_budget_exhausted"):
+                    await provider.complete([])
+            else:
+                assert (await provider.complete([])).draft.status == "abstained"
+            assert len(calls) == (1 if second_denied else 2)
+        finally:
+            await provider.close()
+
+    asyncio.run(check())
+
+
+def test_answer_preserves_both_corpus_citations_and_original_question(api, monkeypatch):
+    client, search = api
+    verse = VerseResult(
+        corpus="quran", id="fixture-verse", score=0.8, reference="Fictional entry A",
+        quran_id=1, surah_id=1, ayah_id=1, juz_id=1, surah_type="fixture", surah_name_en="Fictional",
+        surah_name_ar="Fictional", surah_name_ur="Fictional", transliteration="Fictional",
+        arabic_text="The main exit closes at six.", urdu_text="The main exit closes at six.",
+        english_text="The main exit closes at six.",
+    )
+    note = source("The east gate has a ramp and closes at eight.")
+    search.query = "Where can a visitor exit after 7:00?"
+    search.processed_query = "where can a visitor exit after 700"
+    search.corpus = "both"
+    search.top_results = [verse, note]
+    monkeypatch.setattr(app.state, "llm_authorized_corpora", {"quran", "hadith"})
+
+    async def complete(messages):
+        data = json.loads(messages[1]["content"])
+        assert list(data)[-1] == "question"
+        assert data["question"] == search.query
+        assert [(item["corpus"], item["source_type"]) for item in data["evidence"]] == [
+            ("quran", "quran_verse"), ("hadith", "hadith_narration"),
+        ]
+        citations = [{"evidence_id": item["evidence_id"], "quote": item["text"]} for item in data["evidence"]]
+        return SimpleNamespace(draft=Draft(status="answered", claims=[{
+            "text": "Together, the notices point to the east gate after seven.",
+            "kind": "synthesis", "citations": citations,
+        }]), usage=None)
+
+
+    monkeypatch.setattr(app.state, "llm", SimpleNamespace(model="test-double", complete=complete), raising=False)
+    response = client.post("/answer", json={"text": search.query, "corpus": "both"})
+    assert response.status_code == 200
+    claim = response.json()["claims"][0]
+    assert claim["kind"] == "synthesis"
+    assert [item["reference"] for item in claim["citations"]] == [verse.reference, note.reference]
+
+
+def test_wrong_script_answer_is_withheld_even_with_an_exact_citation(api, monkeypatch):
+    client, search = api
+
+    async def complete(_messages):
+        value = draft("The observatory opens at seven.", search.top_results[0].urdu_text)
+        return SimpleNamespace(draft=Draft.model_validate(value), usage=None)
+
+    monkeypatch.setattr(app.state, "llm", SimpleNamespace(model="test-double", complete=complete), raising=False)
+    response = client.post("/answer", json={"text": "Opening time?", "corpus": "hadith", "answer_language": "ur"})
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["status"], body["reason"]) == ("retrieval_only", "invalid_answer_language")
+    assert body["claims"] == []
+    assert body["retrieval"]["top_results"][0]["id"] == "fixture-1"
+
+
+@pytest.mark.parametrize("text", [
+    "The Prophet said that the east exit is open.",
+    "Prophet Muhammad \ufdfa said that the east exit is open.",
+    "قال النبي إن الباب مفتوح.",
+    "نبی کریم ﷺ نے فرمایا کہ دروازہ کھلا ہے۔",
+    "The Quran teaches that the gate is open.",
+])
+def test_unverified_speaker_attribution_is_rejected_even_with_exact_quote(text):
+    item = source()
+    _, passages = prepare_context("Opening time?", "en", [item], fictional=True)
+    with pytest.raises(InvalidAttribution):
+        validate_citations(Draft.model_validate(draft(text, item.english_text)), passages)
+
+
+def test_exact_citation_does_not_establish_claim_support():
+    item = source()
+    _, passages = prepare_context("Opening time?", "en", [item], fictional=True)
+    unsupported = "Admission is free."
+    assert validate_citations(Draft.model_validate(draft(unsupported, item.english_text)), passages)[0]["text"] == unsupported
+
+
+@pytest.mark.parametrize(("finish", "message", "category"), [
+    ("length", {"content": "private-payload"}, "completion_truncated"),
+    ("stop", {"content": "{private-payload"}, "malformed_completion_json"),
+    ("stop", {"content": '{"status":"private-payload","claims":[]}'}, "schema_shape"),
+    ("stop", {"content": json.dumps(draft("private-payload" * 90, "Exact fixture words"))}, "schema_bounds"),
+    ("stop", {"refusal": "private-payload"}, "provider_refusal"),
+    ("stop", {"content": None}, "missing_completion_content"),
+    ("content_filter", {"content": "private-payload"}, "unexpected_finish_reason"),
+])
+def test_provider_diagnostics_are_categorical(finish, message, category, caplog):
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json={
+        "choices": [{"finish_reason": finish, "message": message}], "usage": {"total_tokens": 120},
+    }))
+
+    async def check():
+        provider = GroqClient("synthetic-test-key", PRIMARY_MODEL, transport)
+        try:
+            with pytest.raises(ProviderFailure) as exc:
+                await provider.complete([])
+            assert exc.value.usage.total_tokens == 120
+        finally:
+            await provider.close()
+
+    with caplog.at_level("INFO", logger="uvicorn.error"):
+        asyncio.run(check())
+    assert f"category={category}" in caplog.text
+    assert "private-payload" not in caplog.text
+
+
+def test_attribution_failure_preserves_quran_evidence(api, monkeypatch):
+    client, search = api
+    verse = VerseResult(
+        corpus="quran", id="fixture-verse", score=0.8, reference="Fictional entry A",
+        quran_id=1, surah_id=1, ayah_id=1, juz_id=1, surah_type="fixture",
+        surah_name_en="Fictional", surah_name_ar="Fictional", surah_name_ur="Fictional", transliteration="Fictional",
+        arabic_text="The main exit closes at six.", urdu_text="The main exit closes at six.",
+        english_text="The main exit closes at six.",
+    )
+    search.top_results = [verse]
+    search.corpus = "quran"
+    monkeypatch.setattr(app.state, "llm_authorized_corpora", {"quran"})
+
+    async def complete(_messages):
+        value = draft("Prophet Muhammad \ufdfa said the main exit closes at six.", verse.english_text)
+        return SimpleNamespace(draft=Draft.model_validate(value), usage=None)
+
+    monkeypatch.setattr(app.state, "llm", SimpleNamespace(model="test-double", complete=complete), raising=False)
+    result = client.post("/answer", json={"text": "Opening time?", "corpus": "quran"}).json()
+    assert (result["status"], result["reason"], result["claims"]) == ("retrieval_only", "invalid_attribution", [])
+    assert result["retrieval"]["top_results"][0]["id"] == verse.id

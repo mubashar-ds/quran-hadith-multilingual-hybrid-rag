@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!/dev/production/.env.corpus.example
 
 # Python runtime, virtual environments and caches
 __pycache__/

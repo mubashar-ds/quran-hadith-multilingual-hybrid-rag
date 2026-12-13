@@ -113,3 +113,29 @@ def dataset(request: Request):
 @router.get("/health")
 def health():
     return {"status": "alive"}
+
+
+@router.get("/ready")
+def corpus_ready(request: Request):
+    state = request.app.state
+    if getattr(state, "encoder", None) is None:
+        raise HTTPException(503, "Local embedding model unavailable")
+    expected = {
+        "quran": qdrant_service.QURAN_EXPECTED_COUNT,
+        "hadith": qdrant_service.HADITH_EXPECTED_COUNT,
+    }
+    try:
+        counts = postgres_service.count_passages()
+        vector_counts = {
+            corpus: state.qdrant.count(
+                QDRANT_COLLECTION, count_filter=qdrant_service.FILTERS[corpus], exact=True,
+            ).count
+            for corpus in expected
+        }
+        total = qdrant_service.count_points(state.qdrant)
+    except (PostgresError, ApiException, ResponseHandlingException) as exc:
+        logger.warning("corpus readiness check failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "Corpus stores unavailable") from None
+    if counts != expected or vector_counts != expected or total != sum(expected.values()):
+        raise HTTPException(503, "Authorized corpus import incomplete")
+    return {"status": "ready", "counts": counts, "indexed_passages": total}
