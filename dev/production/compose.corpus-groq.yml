@@ -5,12 +5,15 @@ services:
       RAG_CORPUS_GENERATION: "1"
       LLM_AUTHORIZED_CORPORA: ${CORPUS_GROQ_AUTHORIZED:?List explicitly authorized corpora}
       LLM_FREE_PLAN_CONFIRMED: ${CORPUS_GROQ_FREE_PLAN_CONFIRMED:-0}
-      LLM_MODEL: ${CORPUS_GROQ_MODEL:-openai/gpt-oss-20b}
+      LLM_MODEL: ${CORPUS_GROQ_MODEL:-openai/gpt-oss-120b}
       LLM_REASONING_EFFORT: ${CORPUS_GROQ_REASONING_EFFORT:-low}
       LLM_MAX_COMPLETION_TOKENS: ${CORPUS_GROQ_MAX_COMPLETION_TOKENS:-1536}
       LLM_DAILY_REQUESTS: ${CORPUS_GROQ_DAILY_REQUESTS:-25}
       LLM_DAILY_TOKENS: ${CORPUS_GROQ_DAILY_TOKENS:-25000}
+      LLM_QUOTA_DB: /home/app/llm-quota/usage.sqlite
       LLM_API_KEY_FILE: /run/secrets/corpus_groq_key
+    volumes:
+      - generation_quota:/home/app/llm-quota
     secrets:
       - corpus_groq_key
     networks: !override
@@ -25,3 +28,6 @@ networks:
 secrets:
   corpus_groq_key:
     file: ${CORPUS_GROQ_KEY_PATH:?Set the private key file path outside the checkout}
+
+volumes:
+  generation_quota:

@@ -1,20 +1,21 @@
+import SourceNotes from './SourceNotes';
 import React, { useState } from 'react';
 import { useLibrary } from '../api';
 import './Library.css';
 
 const PAGE_SIZE = 50;
 
-export default function HadithDetail({ section, onBack }) {
+export default function HadithDetail({ section, onBack, publicCorpus }) {
   const [offset, setOffset] = useState(0);
   const { data, error } = useLibrary(`/library/hadith/${section.id}?limit=${PAGE_SIZE}&offset=${offset}`);
   const items = data?.items || [];
   return (
     <section className="library-page" aria-labelledby="chapter-heading">
       <header className="library-head detail-head">
-        <button type="button" className="back-button" onClick={onBack}>← All chapters</button>
+        <button type="button" className="back-button" onClick={onBack}>← {publicCorpus ? 'All collections' : 'All chapters'}</button>
         <div>
-          <p className="eyebrow">Sahih al-Bukhari · Chapter {section.id}</p>
-          <h1 id="chapter-heading">Chapter {section.id}</h1>
+          <p className="eyebrow">{publicCorpus ? 'HadeethEnc collection' : 'Sahih al-Bukhari chapter'} {section.id}</p>
+          <h1 id="chapter-heading">{section.name_en || (publicCorpus ? 'Topic ' : 'Chapter ') + section.id}</h1>
           <p className="library-lede">
             Canonical narrations in this chapter, with edition-scoped source references.
           </p>
@@ -44,6 +45,7 @@ export default function HadithDetail({ section, onBack }) {
                 <p className="text-en" lang="en" dir="ltr">{item.english_text}</p>
               </div>
             </div>
+            <SourceNotes notes={item.source_notes} />
           </article>
         ))}
       </div>

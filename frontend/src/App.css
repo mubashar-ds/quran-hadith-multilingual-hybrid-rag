@@ -117,6 +117,12 @@
   text-align: center;
 }
 
+details.dataset-banner,
+.source-notes {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .dataset-banner strong {
   color: #ffffff;
 }

@@ -1,0 +1,48 @@
+# Layer after compose.yml and compose.funnel.yml. Use a dedicated project.
+name: rag-public-corpus
+services:
+  web:
+    user: "10001:10001"
+    tmpfs:
+      - /data:uid=10001,gid=10001,mode=0700
+      - /config:uid=10001,gid=10001,mode=0700
+    build:
+      args:
+        FICTIONAL_DEMO: "0"
+    ports: !override
+      - "127.0.0.1:${PUBLIC_ORIGIN_PORT:-18080}:8080"
+    environment:
+      RAG_PUBLIC_LIBRARY_REGEXP: ^/library/(quran|hadith)(/[1-9][0-9]{0,3})?$
+  api:
+    command: ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
+    environment:
+      RAG_CORPUS_MODE: "1"
+      RAG_PUBLIC_MANIFEST: /run/public-corpus.json
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: public_reader
+      POSTGRES_DB: public_scripture
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: public_quran_hadith_v1
+    volumes:
+      - type: bind
+        source: ${RAG_PUBLIC_RELEASE:?Set the local reviewed public manifest path}
+        target: /run/public-corpus.json
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=4).close()"]
+  postgres:
+    user: postgres
+    environment:
+      POSTGRES_USER: public_reader
+      POSTGRES_DB: public_scripture
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "public_reader", "-d", "public_scripture"]
+  qdrant:
+    image: rag-public-qdrant:1.16.3
+    build:
+      context: ../..
+      dockerfile: dev/production/Dockerfile
+      target: public-qdrant

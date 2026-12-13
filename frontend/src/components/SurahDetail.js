@@ -1,3 +1,4 @@
+import SourceNotes from './SourceNotes';
 import React, { useState } from 'react';
 import { useLibrary } from '../api';
 import './Library.css';
@@ -42,6 +43,7 @@ export default function SurahDetail({ section, onBack }) {
                 <p className="text-en" lang="en" dir="ltr">{item.english_text}</p>
               </div>
             </div>
+            <SourceNotes notes={item.source_notes} />
           </article>
         ))}
       </div>

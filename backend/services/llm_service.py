@@ -2,14 +2,20 @@
 import asyncio
 import json
 import logging
+import math
+import re
+import sqlite3
 import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from time import monotonic
 from typing import Literal
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from backend.services.generation_quota import DailyQuota
 
 PRIMARY_MODEL = "openai/gpt-oss-20b"
 GPT_OSS_MODELS = (PRIMARY_MODEL, "openai/gpt-oss-120b")
@@ -77,10 +83,11 @@ class Completion:
 class ProviderFailure(Exception):
     """A public failure code that never contains provider response text."""
 
-    def __init__(self, code, *, usage=None, http_status=None):
+    def __init__(self, code, *, usage=None, http_status=None, retry_after=None):
         super().__init__(code)
         self.usage = usage
         self.http_status = http_status
+        self.retry_after = retry_after
 
 
 def invalid_output(category, usage=None):
@@ -90,10 +97,28 @@ def invalid_output(category, usage=None):
     return ProviderFailure(code, usage=usage)
 
 
+def rate_limit_delay(headers, limited):
+    if limited:
+        retry = headers.get("retry-after", "")
+        if re.fullmatch(r"[0-9]{1,7}(?:\.[0-9]{1,3})?", retry):
+            return max(1, min(86400, math.ceil(float(retry))))
+        return 5
+    delays = []
+    for subject in ("requests", "tokens"):
+        if headers.get(f"x-ratelimit-remaining-{subject}") != "0":
+            continue
+        reset = headers.get(f"x-ratelimit-reset-{subject}", "")
+        if re.fullmatch(r"(?:[0-9]{1,5}(?:\.[0-9]{1,3})?(?:ms|s|m|h))+", reset):
+            units = {"ms": .001, "s": 1, "m": 60, "h": 3600}
+            seconds = sum(float(n) * units[unit] for n, unit in re.findall(r"([0-9.]+)(ms|s|m|h)", reset))
+            delays.append(min(86400, max(1, math.ceil(seconds))))
+    return max(delays, default=0)
+
+
 class GroqClient:
     def __init__(
         self, api_key: str, model: str, transport=None, *, request_budget=100, token_budget=100000,
-        reasoning_effort="low", completion_tokens=OUTPUT_TOKENS,
+        reasoning_effort="low", completion_tokens=OUTPUT_TOKENS, quota_path=None,
     ):
         if not api_key.strip() or model not in MODELS:
             raise ValueError("Invalid Groq configuration")
@@ -110,6 +135,8 @@ class GroqClient:
         self._requests = 0
         self._tokens = 0
         self._active = 0
+        self._quota = DailyQuota(quota_path) if quota_path else None
+        self._cooldown_until = 0.0
         self._http = httpx.AsyncClient(
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(12, connect=3), follow_redirects=False,
@@ -142,7 +169,8 @@ class GroqClient:
                    request_budget=int(os.getenv("LLM_DAILY_REQUESTS", "100")),
                    token_budget=int(os.getenv("LLM_DAILY_TOKENS", "100000")),
                    reasoning_effort=os.getenv("LLM_REASONING_EFFORT", "low"),
-                   completion_tokens=int(os.getenv("LLM_MAX_COMPLETION_TOKENS", str(OUTPUT_TOKENS))))
+                   completion_tokens=int(os.getenv("LLM_MAX_COMPLETION_TOKENS", str(OUTPUT_TOKENS))),
+                   quota_path=os.getenv("LLM_QUOTA_DB"))
 
     async def close(self):
         await self._http.aclose()
@@ -163,15 +191,26 @@ class GroqClient:
             if day != self._day:
                 self._day, self._requests, self._tokens = day, 0, 0
             reserve = self.estimate_reservation(messages)
-            if self._requests >= self._request_budget or self._tokens + reserve > self._token_budget:
-                logging.getLogger("uvicorn.error").info(
-                    "Generation budget denied: UTC day=%s attempts=%d/%d tokens_charged_or_reserved=%d/%d "
-                    "new_reservation=%d",
-                    day, self._requests, self._request_budget, self._tokens, self._token_budget, reserve,
-                )
-                raise ProviderFailure("provider_budget_exhausted")
-            self._requests += 1
-            self._tokens += reserve
+            if self._quota:
+                try:
+                    code, retry_after = self._quota.reserve(day.isoformat(), reserve, self._request_budget, self._token_budget)
+                except sqlite3.Error:
+                    raise ProviderFailure("provider_unavailable") from None
+                if code:
+                    raise ProviderFailure(code, retry_after=retry_after)
+            else:
+                if self._requests >= self._request_budget or self._tokens + reserve > self._token_budget:
+                    logging.getLogger("uvicorn.error").info(
+                        "Generation budget denied: UTC day=%s attempts=%d/%d tokens_charged_or_reserved=%d/%d "
+                        "new_reservation=%d",
+                        day, self._requests, self._request_budget, self._tokens, self._token_budget, reserve,
+                    )
+                    raise ProviderFailure("provider_budget_exhausted")
+                if self._cooldown_until > monotonic():
+                    raise ProviderFailure("provider_rate_limited",
+                                          retry_after=math.ceil(self._cooldown_until - monotonic()))
+                self._requests += 1
+                self._tokens += reserve
             try:
                 async with asyncio.timeout(15):
                     payload = {
@@ -188,10 +227,19 @@ class GroqClient:
                         payload["reasoning_effort"] = self.reasoning_effort
                         payload["include_reasoning"] = False
                     async with self._http.stream("POST", GROQ_URL, json=payload) as response:
-                        if response.status_code == 429:
-                            if self._day == day:
+                        limited = response.status_code == 429
+                        cooldown = rate_limit_delay(response.headers, limited)
+                        if cooldown:
+                            self._cooldown_until = max(self._cooldown_until, monotonic() + cooldown)
+                            if self._quota:
+                                try:
+                                    self._quota.settle(day.isoformat(), delta=-reserve if limited else 0, cooldown=cooldown)
+                                except sqlite3.Error:
+                                    raise ProviderFailure("provider_unavailable") from None
+                        if limited:
+                            if not self._quota and self._day == day:
                                 self._tokens -= reserve
-                            raise ProviderFailure("provider_rate_limited", http_status=429)
+                            raise ProviderFailure("provider_rate_limited", http_status=429, retry_after=cooldown)
                         if response.status_code != 200:
                             raise ProviderFailure("provider_unavailable", http_status=response.status_code)
                         raw = bytearray()
@@ -215,8 +263,14 @@ class GroqClient:
             except ValidationError:
                 usage = None
             actual = usage.accounted_tokens() if usage is not None else None
-            if actual is not None and self._day == day:
-                self._tokens += actual - reserve
+            if actual is not None:
+                if self._quota:
+                    try:
+                        self._quota.settle(day.isoformat(), actual - reserve)
+                    except sqlite3.Error:
+                        raise ProviderFailure("provider_unavailable", usage=usage) from None
+                elif self._day == day:
+                    self._tokens += actual - reserve
 
             try:
                 choice = body["choices"][0]

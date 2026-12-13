@@ -2,7 +2,7 @@
 from time import perf_counter
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
@@ -65,7 +65,7 @@ class AnswerResponse(BaseModel):
 
 
 @router.post("/answer", response_model=AnswerResponse)
-async def answer(query: AnswerQuery, request: Request):
+async def answer(query: AnswerQuery, request: Request, http_response: Response):
     started = perf_counter()
     retrieval = await run_in_threadpool(search_quran, query, request)
     state = request.app.state
@@ -107,6 +107,8 @@ async def answer(query: AnswerQuery, request: Request):
             except ProviderFailure as error:
                 response["usage"] = error.usage
                 reason = str(error)
+                if error.retry_after:
+                    http_response.headers["Retry-After"] = str(error.retry_after)
             except InvalidAttribution:
                 reason = "invalid_attribution"
             except ValueError:

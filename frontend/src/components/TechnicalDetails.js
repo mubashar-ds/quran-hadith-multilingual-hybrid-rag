@@ -75,7 +75,7 @@ export default function TechnicalDetails({ answer, retrieval, language }) {
           <dl>
             <Row label="Retrieval mode" value={MODE_LABELS[retrieval?.mode] || retrieval?.mode} />
             <Row label="Ranking score" value={SCORE_LABELS[retrieval?.mode] || 'Not reported'} />
-            <Row label="Corpus" value={retrieval?.dataset_kind === 'fictional_demo' ? 'Fictional demo' : CORPUS_LABELS[retrieval?.corpus] || retrieval?.corpus} />
+            <Row label="Corpus" value={retrieval?.dataset_kind === 'fictional_demo' ? 'Fictional demo' : retrieval?.dataset_kind === 'public_corpus' && retrieval?.corpus === 'hadith' ? 'Selected Hadith' : CORPUS_LABELS[retrieval?.corpus] || retrieval?.corpus} />
             <Row label="Sources" value={retrieval?.top_results?.length ?? 0} />
           </dl>
           <div className="tech-query">

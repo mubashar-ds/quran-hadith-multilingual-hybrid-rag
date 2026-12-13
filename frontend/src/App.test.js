@@ -322,3 +322,50 @@ test('labels fictional evidence and never shows scripture browsing for a fiction
   expect(screen.queryByText('Hadith', { exact: true })).not.toBeInTheDocument();
   expect(screen.queryByText('Chapter 9')).not.toBeInTheDocument();
 });
+
+
+test('public build hides generation and sends only fictional retrieval', async () => {
+  const previous = process.env.REACT_APP_RETRIEVAL_ONLY;
+  process.env.REACT_APP_RETRIEVAL_ONLY = '1';
+  try {
+    global.fetch = mockApi({
+      '/dataset': () => ok({ ...datasetResponse, kind: 'fictional_demo' }),
+      '/search': () => ok(searchResponse),
+    });
+    render(<App />);
+    await screen.findByRole('heading', { name: /Search fictional transit notes/ });
+    expect(screen.queryByRole('radio', { name: 'Grounded answer' })).toBeNull();
+    expect(screen.queryByLabelText('Answer language')).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'Blue shuttle' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search evidence' }));
+    await waitFor(() => expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/search'))).toBe(true));
+    const [, searchRequest] = global.fetch.mock.calls.find(([url]) => url.endsWith('/search'));
+    expect(JSON.parse(searchRequest.body).corpus).toBe('hadith');
+    expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/answer'))).toBe(false);
+  } finally {
+    if (previous === undefined) delete process.env.REACT_APP_RETRIEVAL_ONLY;
+    else process.env.REACT_APP_RETRIEVAL_ONLY = previous;
+  }
+});
+
+test('public scripture mode identifies the selected Hadith edition and shows publisher notices', async () => {
+  global.fetch = mockApi({
+    '/dataset': () => ok({ ...datasetResponse, kind: 'public_corpus', indexed_passages: 6238,
+      counts: { quran: 6236, hadith: 2 }, sources: [{ corpus: 'hadith', language: 'en',
+        label: 'HadeethEnc', version: 'test edition', url: 'https://hadeethenc.com/', notice: 'Test notice' }] }),
+    '/library/hadith': () => ok([{ id: 4, name_en: 'Example topic' }]),
+    '/library/hadith/4': () => ok({ items: [{
+      id: 1, reference: 'HadeethEnc 1', arabic_text: 'Test Arabic', urdu_text: 'Test Urdu',
+      english_text: 'Test English', source_notes: { ur: 'Publisher footnote' },
+    }], next_offset: null }),
+  });
+  render(<App />);
+  expect(await screen.findByText(/2 HadeethEnc narrations/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'HadeethEnc' })).toHaveAttribute('href', 'https://hadeethenc.com/');
+  fireEvent.click(screen.getByRole('button', { name: 'Hadith', exact: true }));
+  expect(await screen.findByRole('heading', { name: 'Selected HadeethEnc narrations' })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: /Example topic/ }));
+  const note = await screen.findByText('Publisher footnote');
+  expect(note).toHaveAttribute('lang', 'ur');
+  expect(note).toHaveAttribute('dir', 'rtl');
+});

@@ -1,3 +1,4 @@
+import SourceNotes from './SourceNotes';
 import React from 'react';
 
 const SCORE_META = {
@@ -15,7 +16,7 @@ const SCORE_META = {
   },
 };
 
-export default function EvidenceCard({ source, index, mode, fictional }) {
+export default function EvidenceCard({ source, index, mode, fictional, exactMatch }) {
   const isQuran = source.corpus === 'quran';
   const score = Number(source.score);
   const scoreMeta = SCORE_META[mode] || {
@@ -39,15 +40,17 @@ export default function EvidenceCard({ source, index, mode, fictional }) {
         <span className={`corpus-tag ${fictional ? 'fictional' : source.corpus}`}>
           {fictional ? 'Fictional' : isQuran ? 'Quran' : 'Hadith'}
         </span>
+        {exactMatch ? <span className="evidence-score">Reference match</span> : (
         <span className="evidence-score" title={scoreMeta.title}>
           <span className="score-type">{scoreMeta.label}</span>
           <span>{Number.isFinite(score) ? score.toFixed(4) : '—'}</span>
-        </span>
+        </span>)}
       </summary>
       <div className="evidence-body">
         <LanguageBlock label="Arabic" lang="ar" dir="rtl" className="text-ar" text={source.arabic_text} />
         <LanguageBlock label="Urdu" lang="ur" dir="rtl" className="text-ur" text={source.urdu_text} />
         <LanguageBlock label="English" lang="en" dir="ltr" className="text-en" text={source.english_text} />
+        <SourceNotes notes={source.source_notes} />
       </div>
     </details>
   );

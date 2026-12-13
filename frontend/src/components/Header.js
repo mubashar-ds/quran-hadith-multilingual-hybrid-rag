@@ -8,7 +8,7 @@ const NAV_ITEMS = [
 
 const CORPUS_LABELS = { quran: 'Quran', hadith: 'Sahih al-Bukhari' };
 
-export default function Header({ page, onNavigate, dataset, fictional }) {
+export default function Header({ page, onNavigate, dataset, fictional, publicCorpus }) {
   return (
     <header className="site-header">
       <div className="header-inner">
@@ -20,7 +20,7 @@ export default function Header({ page, onNavigate, dataset, fictional }) {
         >
           <span className="brand-mark" aria-hidden="true">ق</span>
           <span className="brand-copy">
-            <span className="brand-name">{fictional ? 'Fictional Retrieval Demo' : 'Quran & Hadith Atlas'}</span>
+            <span className="brand-name">{fictional ? 'Fictional Retrieval Demo' : 'Quran\u2013Hadith Multilingual Hybrid RAG'}</span>
             <span className="brand-sub">Multilingual retrieval lab</span>
           </span>
         </button>
@@ -33,12 +33,27 @@ export default function Header({ page, onNavigate, dataset, fictional }) {
               aria-current={page === item.id ? 'page' : undefined}
               onClick={() => onNavigate(item.id)}
             >
-              {item.label}
+              {publicCorpus && item.id === 'hadith' ? 'Hadith' : item.label}
             </button>
           ))}
         </nav>
       </div>
       <DatasetBanner dataset={dataset} />
+      {publicCorpus && (
+        <details className="dataset-banner">
+          <summary>Source editions, translation credits and notices</summary>
+          <div>
+            <p>The HadeethEnc selection is distinct from the private Sahih al-Bukhari research index.</p>
+            {dataset.data.sources.map(source => (
+              <div key={source.corpus + source.language}>
+                <a href={source.url}>{source.label}</a> ({source.language}, {source.version})
+                <p style={{ whiteSpace: 'pre-wrap' }}>{source.notice}</p>
+              </div>
+            ))}
+            <a href="https://github.com/mubashar-ds/quran-hadith-multilingual-hybrid-rag">GitHub source</a>
+          </div>
+        </details>
+      )}
     </header>
   );
 }
@@ -78,10 +93,10 @@ function DatasetBanner({ dataset = { status: 'loading' } }) {
     <div className="dataset-banner" role="note" aria-live="polite">
       <span className={`banner-dot ${data.consistent ? 'ready' : 'error'}`} aria-hidden="true" />
       <span>
-        <strong>{fictional ? "Fictional demo. Non-scriptural transit notes." : "Active local dataset."}</strong>{' '}
+        <strong>{fictional ? "Fictional demo. Non-scriptural transit notes." : data.kind === "public_corpus" ? "Public source editions." : "Active local dataset."}</strong>{' '}
         {fictional
           ? `${indexed} indexed fictional notes.`
-          : `${indexed} indexed passages \u00b7 ${quran} Quran verses \u00b7 ${hadith} Sahih al-Bukhari narrations.`}{' '}
+          : `${indexed} indexed passages \u00b7 ${quran} Quran verses \u00b7 ${hadith} ${data.kind === "public_corpus" ? "HadeethEnc" : "Sahih al-Bukhari"} narrations.`}{' '}
         {fictional ? (data.provider_configured ? "Hosted generation is limited to fixed fictional prompts." : "Hosted generation is off.") : generation}
         {!data.consistent && ' The index and canonical record counts differ; verify ingestion before relying on results.'}
       </span>

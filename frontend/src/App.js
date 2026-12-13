@@ -14,12 +14,15 @@ export default function App() {
   const [page, setPage] = useState('search');
   const [section, setSection] = useState(null);
   const dataset = useDatasetStatus();
+  const publicCorpus = dataset.data?.kind === 'public_corpus';
   const fictional = dataset.data?.kind === 'fictional_demo' || process.env.REACT_APP_FICTIONAL_DEMO === '1';
 
   const [query, setQuery] = useState('');
   const [corpus, setCorpus] = useState('both');
   const [mode, setMode] = useState('hybrid');
-  const [responseType, setResponseType] = useState('search');
+  const [selectedResponse, setResponseType] = useState('search');
+  const retrievalOnly = process.env.REACT_APP_RETRIEVAL_ONLY === '1';
+  const responseType = retrievalOnly ? 'search' : selectedResponse;
   const [language, setLanguage] = useState('en');
 
   const [result, setResult] = useState(null);
@@ -60,12 +63,14 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <Header page={page} onNavigate={navigate} dataset={dataset} fictional={fictional} />
+      <Header page={page} onNavigate={navigate} dataset={dataset} fictional={fictional} publicCorpus={publicCorpus} />
       <main className="app-main">
         {(page === 'search' || fictional) && (
           <>
             <SearchPanel
               fictional={fictional}
+              retrievalOnly={retrievalOnly}
+              publicCorpus={publicCorpus}
               query={query}
               onQueryChange={setQuery}
               corpus={corpus}
@@ -103,6 +108,7 @@ export default function App() {
         )}
         {!fictional && page === 'hadith' && !section && (
           <HadithList
+            publicCorpus={publicCorpus}
             onBack={() => navigate('search')}
             onSelectCollection={entry => {
               setSection(entry);
@@ -110,7 +116,7 @@ export default function App() {
           />
         )}
         {!fictional && page === 'hadith' && section && (
-          <HadithDetail section={section} onBack={() => setSection(null)} />
+          <HadithDetail publicCorpus={publicCorpus} section={section} onBack={() => setSection(null)} />
         )}
       </main>
       <Footer />

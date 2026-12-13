@@ -44,11 +44,12 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm test -- --watchAll=false --runInBand
-      - name: Build frontend for same-origin fictional demo
+      - name: Build frontend for the same-origin retrieval profile
         working-directory: frontend
         env:
           REACT_APP_API_URL: /
-          REACT_APP_FICTIONAL_DEMO: '1'
+          REACT_APP_FICTIONAL_DEMO: '0'
+          REACT_APP_RETRIEVAL_ONLY: '1'
         run: npm run build
       - name: Render Compose configurations
         env:
@@ -57,6 +58,7 @@ jobs:
           BGE_M3_MODEL_DIR: /tmp/ci-model-placeholder
           CORPUS_GROQ_AUTHORIZED: 'quran,hadith'
           CORPUS_GROQ_KEY_PATH: /tmp/ci-key-placeholder
+          RAG_PUBLIC_RELEASE: /tmp/ci-public-manifest-placeholder
         run: |
           docker compose version
           docker compose -f dev/docker-compose.yml config --quiet
@@ -64,3 +66,4 @@ jobs:
           docker compose -f dev/production/compose.yml -f dev/production/compose.local.yml config --quiet
           docker compose -f dev/production/compose.yml -f dev/production/compose.corpus.yml config --quiet
           docker compose -f dev/production/compose.yml -f dev/production/compose.corpus.yml -f dev/production/compose.corpus-groq.yml config --quiet
+          docker compose -f dev/production/compose.yml -f dev/production/compose.funnel.yml -f dev/production/compose.public-corpus.yml config --quiet

@@ -86,6 +86,7 @@ export default function SearchResults({ result, onClear }) {
   const isAnswer = kind === 'answer';
   const retrieval = isAnswer ? data.retrieval : data;
   const fictional = retrieval?.dataset_kind === 'fictional_demo';
+  const selectedHadith = retrieval?.dataset_kind === 'public_corpus' && retrieval?.corpus === 'hadith';
   const sources = retrieval?.top_results || [];
   const status = isAnswer ? data.status : null;
   const answerLanguage = isAnswer ? (data.answer_language || 'en') : null;
@@ -110,7 +111,7 @@ export default function SearchResults({ result, onClear }) {
         </div>
         <div className="results-actions">
           <div className="result-meta">
-            <span className="meta-chip">{fictional ? 'Fictional demo' : CORPUS_LABELS[retrieval?.corpus] || retrieval?.corpus}</span>
+            <span className="meta-chip">{fictional ? 'Fictional demo' : selectedHadith ? 'Selected Hadith' : CORPUS_LABELS[retrieval?.corpus] || retrieval?.corpus}</span>
             <span className="meta-chip">{MODE_LABELS[retrieval?.mode] || retrieval?.mode}</span>
             <span className="meta-chip">{sources.length} {sources.length === 1 ? 'source' : 'sources'}</span>
             {isAnswer && <StatusChip status={status} />}
@@ -155,7 +156,7 @@ export default function SearchResults({ result, onClear }) {
           <span className="section-count">{sources.length} passages</span>
         </div>
         <p className="score-note">
-          {SCORE_NOTES[retrieval?.mode] || 'Scores are retrieval ranking values, not confidence probabilities.'}
+          {retrieval?.exact_match ? 'Matched by publisher reference.' : SCORE_NOTES[retrieval?.mode] || 'Scores are retrieval ranking values, not confidence probabilities.'}
         </p>
         {!sources.length && (
           <p className="empty-evidence">
@@ -169,6 +170,7 @@ export default function SearchResults({ result, onClear }) {
             fictional={fictional}
             index={index}
             mode={retrieval?.mode}
+            exactMatch={retrieval?.exact_match}
           />
         ))}
       </section>

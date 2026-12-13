@@ -1,5 +1,6 @@
 import logging
 import os
+import sqlite3
 from collections import deque
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,6 +17,7 @@ from backend.api.routes import router
 from backend.config.settings import CORS_ORIGINS, QDRANT_URL
 from backend.services.embedding_service import LocalEncoder
 from backend.services.llm_service import GroqClient
+from backend.services.public_corpus import installed_release, read_release
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,11 +33,18 @@ async def lifespan(app):
     os.environ.setdefault("HF_HOME", str(ROOT / ".cache" / "huggingface"))
     app.state.qdrant = QdrantClient(url=QDRANT_URL, timeout=5, check_compatibility=False)
     app.state.llm = None
+    public_manifest = os.getenv("RAG_PUBLIC_MANIFEST")
+    if public_manifest:
+        release, digest = read_release(Path(public_manifest))
+        if installed_release() != [digest]:
+            raise RuntimeError("The public stores have not been verified for this release")
+        app.state.public_release = release
+        app.state.dataset_kind = "public_corpus"
     requested = frozenset(
         name.strip() for name in os.getenv("LLM_AUTHORIZED_CORPORA", "").split(",") if name.strip()
     )
     corpus_mode = os.getenv("RAG_CORPUS_MODE") == "1"
-    generation_enabled = not corpus_mode or os.getenv("RAG_CORPUS_GENERATION") == "1"
+    generation_enabled = not public_manifest and (not corpus_mode or os.getenv("RAG_CORPUS_GENERATION") == "1")
     app.state.llm_authorized_corpora = (
         requested if generation_enabled and requested <= {"quran", "hadith"} else frozenset()
     )
@@ -43,7 +52,7 @@ async def lifespan(app):
         if app.state.llm_authorized_corpora:
             try:
                 app.state.llm = GroqClient.from_env()
-            except ValueError:
+            except (ValueError, sqlite3.Error):
                 logging.getLogger(__name__).warning("Invalid hosted LLM settings")
         try:
             app.state.encoder = LocalEncoder(model_dir)
@@ -66,7 +75,10 @@ def install_public_limits(application):
     @application.middleware("http")
     async def limit_search(request, call_next):
         nonlocal active
-        if request.method != "POST" or request.scope["path"] not in {"/search", "/answer"}:
+        path = request.scope["path"]
+        search = request.method == "POST" and path in {"/search", "/answer"}
+        library = bool(os.getenv("RAG_PUBLIC_MANIFEST")) and request.method == "GET" and path.startswith("/library/")
+        if not (search or library):
             return await call_next(request)
 
         now = monotonic()

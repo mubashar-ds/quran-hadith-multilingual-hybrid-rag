@@ -1,0 +1,43 @@
+# Use a new project and private environment. Never combine with a corpus overlay.
+name: rag-portfolio-public
+services:
+  web:
+    platform: linux/amd64
+    build:
+      args:
+        FICTIONAL_DEMO: "1"
+        RETRIEVAL_ONLY: "1"
+        CADDY_CONFIG: dev/production/Caddyfile.funnel
+    ports: !override
+      - "127.0.0.1:18080:8080"
+    networks: !override [edge, ingress]
+    volumes: !reset []
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+    mem_limit: 128m
+  api:
+    platform: linux/amd64
+    build:
+      target: public-api
+    environment:
+      LLM_API_KEY: ""
+      LLM_API_KEY_FILE: ""
+      LLM_FREE_PLAN_CONFIRMED: "0"
+      LLM_AUTHORIZED_CORPORA: ""
+      RAG_CORPUS_MODE: "0"
+      RAG_CORPUS_GENERATION: "0"
+    networks: !override [ingress, stores]
+    cpus: 2
+  postgres:
+    platform: linux/amd64
+    image: postgres:15.20-bookworm
+    mem_limit: 768m
+  qdrant:
+    platform: linux/amd64
+    image: qdrant/qdrant:v1.16.3
+    environment:
+      QDRANT__CLUSTER__ENABLED: "false"
+    mem_limit: 1g
+networks:
+  ingress:
+    internal: true

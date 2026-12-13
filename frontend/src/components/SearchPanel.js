@@ -32,6 +32,8 @@ const EXAMPLES = [
 
 export default function SearchPanel({
   fictional,
+  retrievalOnly,
+  publicCorpus,
   query,
   onQueryChange,
   corpus,
@@ -50,18 +52,18 @@ export default function SearchPanel({
       <div className="hero">
         <p className="eyebrow">Multilingual hybrid retrieval</p>
         <h1 id="hero-title">
-          {fictional ? 'Search fictional transit notes' : 'Ask across the Quran and Sahih al-Bukhari,'}{' '}<em>then inspect the evidence.</em>
+          {fictional ? 'Search fictional transit notes' : publicCorpus ? 'Search the Quran and selected Hadith,' : 'Ask across the Quran and Sahih al-Bukhari,'}{' '}<em>then inspect the evidence.</em>
         </h1>
         <p className="lede">
           Search Arabic, Urdu and English queries against local BGE-M3 embeddings, learned sparse weights
-          and native reciprocal rank fusion. Canonical passages are hydrated from PostgreSQL; grounded
-          answers must cite an exact supplied excerpt.
+          and native reciprocal rank fusion. Evidence is hydrated from PostgreSQL.
+          {!retrievalOnly && ' Grounded answers must cite an exact supplied excerpt.'}
         </p>
         <ol className="pipeline" aria-label="Retrieval and answer pipeline">
           <li><span>01</span><strong>BGE-M3</strong> dense + sparse</li>
           <li><span>02</span><strong>Qdrant</strong> semantic, sparse or RRF</li>
           <li><span>03</span><strong>PostgreSQL</strong> canonical evidence</li>
-          <li><span>04</span><strong>Grounded answer</strong> citation validation</li>
+          {!retrievalOnly && <li><span>04</span><strong>Grounded answer</strong> citation validation</li>}
         </ol>
       </div>
 
@@ -100,7 +102,7 @@ export default function SearchPanel({
             legend="Corpus"
             name="corpus"
             value={corpus}
-            options={CORPUS_OPTIONS}
+            options={publicCorpus ? CORPUS_OPTIONS.map(item => item.value === 'hadith' ? { ...item, label: 'Hadith' } : item) : CORPUS_OPTIONS}
             onChange={onCorpusChange}
           />}
           <SegmentedControl
@@ -110,25 +112,27 @@ export default function SearchPanel({
             options={MODE_OPTIONS}
             onChange={onModeChange}
           />
-          <SegmentedControl
-            legend="Response"
-            name="response"
-            value={responseType}
-            options={RESPONSE_OPTIONS}
-            onChange={onResponseTypeChange}
-          />
-          <label className="select-field">
-            <span>Answer language</span>
-            <select
-              value={language}
-              onChange={event => onLanguageChange(event.target.value)}
-              disabled={responseType !== 'answer'}
-            >
-              <option value="en">English</option>
-              <option value="ar">Arabic</option>
-              <option value="ur">Urdu</option>
-            </select>
-          </label>
+          {!retrievalOnly && <>
+            <SegmentedControl
+              legend="Response"
+              name="response"
+              value={responseType}
+              options={RESPONSE_OPTIONS}
+              onChange={onResponseTypeChange}
+            />
+            <label className="select-field">
+              <span>Answer language</span>
+              <select
+                value={language}
+                onChange={event => onLanguageChange(event.target.value)}
+                disabled={responseType !== 'answer'}
+              >
+                <option value="en">English</option>
+                <option value="ar">Arabic</option>
+                <option value="ur">Urdu</option>
+              </select>
+            </label>
+          </>}
         </div>
 
         <p className="control-note">

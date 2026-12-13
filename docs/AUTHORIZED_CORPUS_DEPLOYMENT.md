@@ -117,7 +117,7 @@ Two full-count synthetic imports took 33.99 s and 36.09 s. Both returned 13,199 
 
 ## Optional Groq generation after authorization
 
-The default corpus configuration has no provider credential and gives the API only internal networks. Leave it in that mode until you have documented permission to send the actual passages and user questions in the approved scopes to Groq. Review the account's active data controls and billing. Groq documents usage metadata retention and exceptions to default inference-data handling. Keep the project key separate from the fictional deployment and restrict its model permissions to GPT-OSS 20B where available. [Groq data controls](https://console.groq.com/docs/your-data) · [Model permissions](https://console.groq.com/docs/model-permissions) · [Model documentation](https://console.groq.com/docs/model/openai/gpt-oss-20b)
+The default corpus configuration has no provider credential and gives the API only internal networks. Leave it in that mode until you have documented permission to send the actual passages and user questions in the approved scopes to Groq. Review the account's active data controls and billing. Groq documents usage metadata retention and exceptions to default inference-data handling. Keep the project key separate from the fictional deployment and restrict its model permissions to the configured model where available. [Groq data controls](https://console.groq.com/docs/your-data) · [Model permissions](https://console.groq.com/docs/model-permissions) · [Model documentation](https://console.groq.com/docs/model/openai/gpt-oss-120b)
 
 After permission and code review, run on the existing Ubuntu corpus host from the separate corpus source directory containing the reviewed changes. Reuse its current project, volumes, and private `compose.env`. The optional overlay adds outbound networking only to the API. The ingress and store networks remain internal, and Caddy stays loopback-only. The added bridge supplies outbound routing. The application pins the Groq HTTPS endpoint and disallows redirects. The bridge itself supplies general outbound access for that container and does not enforce a domain firewall.
 
@@ -206,7 +206,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Source transfer failed' }
 On Ubuntu, compare `sha256sum ~/oracle-synthesis-update.tar.gz` against the workstation hash before extracting. Review the six entries with `tar -tzf ~/oracle-synthesis-update.tar.gz`, then run `tar -xzf ~/oracle-synthesis-update.tar.gz -C ~/apps/rag-authorized-corpus`. The supervised review profile is GPT-OSS 20B, low reasoning, 1,536 completion tokens, 25 requests and 25,000 estimated tokens per UTC day. The UI defaults to five retrieval hits and the 6,400-byte context ceiling remains. Review the documented multilingual quality failures before promoting this profile to unattended use. To record the profile explicitly, open `nano "$groq_settings"` and set or replace these three entries. Leave the existing key path, permission scope and plan confirmation in place.
 
 ```dotenv
-CORPUS_GROQ_MODEL=openai/gpt-oss-20b
+CORPUS_GROQ_MODEL=openai/gpt-oss-120b
 CORPUS_GROQ_REASONING_EFFORT=low
 CORPUS_GROQ_MAX_COMPLETION_TOKENS=1536
 ```

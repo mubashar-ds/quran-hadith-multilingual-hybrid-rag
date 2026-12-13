@@ -75,3 +75,30 @@ Each mode used 30 thematic and 15 exact-reference measurements. The thematic rat
 - **English intentions, Hadith only.** Bukhari 54 was a relevant repeat of the intentions-and-migration teaching, confirmed after the run. It ranked second semantic, fifth sparse and third RRF. Its omission from the frozen labels illustrates the limits of an incomplete judgment set.
 
 No retrieval settings were tuned on this set. Use a broader, independently reviewed pool with graded multilingual labels before changing the production default.
+
+
+## Public publisher profile acceptance
+
+Source validation found 6,236 unchanged Tanzil verse strings and a complete translation key match for 114 Surahs. The selected 2,220 HadeethEnc publisher IDs occur in all three language editions. Every selected narration has publisher notes. 5,025 Quran records have at least one publisher footnote. See the [publisher and deployment runbook](PUBLIC_CORPUS_DEPLOYMENT.md) for editions and full release acceptance.
+
+The pinned tokenizer found no input longer than the 8,192-token ceiling. For Quran, Arabic/dense median, p95 and maximum were 20/53/224 tokens; trilingual/sparse was 85/236/952. For HadeethEnc, Arabic/dense was 137/571/3,599 and trilingual/sparse was 344/1,299/6,591. The local encoder reduces the micro-batch for long passages and retains complete text.
+
+A dedicated Linux x86-64 PostgreSQL test loaded all 8,456 canonical records. The FastAPI library returned 114 Surahs and one HadeethEnc collection. Paginating all 2,220 selected narrations and all 286 verses of Surah 2 returned exact trilingual text, references and notes, with no duplicates. Limits above 100 returned 422. This test exercised the canonical database and reader with genuine data while the complete vector index was encoding.
+
+Real BGE-M3 queries over 1,600 completed Quran vectors in isolated Qdrant returned five references in all three modes for Arabic, Urdu and English. Exact lookup matched Quran 1:1. The patience queries ranked Quran 70:5, 74:7 and 70:5 first in English, Arabic and Urdu hybrid search. This was a length-ordered subset and supplies no full-index or retrieval-quality metric. A second local Qdrant spot check added eight newly encoded HadeethEnc records to the same 1,600 Quran vectors. Both Hadith-only and combined search returned evidence for all nine language/mode combinations. Urdu combined hybrid included both Quran and Hadith references. Exact lookup returned HadeethEnc 1751. The Hadith sample was deliberately chosen for a small patience-query check and cannot estimate corpus-wide relevance.
+
+A live Qdrant 1.16.3 container passed exact ID and payload matching plus dense and sparse readback for 16 genuine Quran checkpoint vectors. The React readers rendered genuine Quran 2:255 and HadeethEnc 1751 in jsdom with exact source text and publisher notes, including RTL Arabic and Urdu and LTR English. The owner later verified all 8,456 PostgreSQL records and Qdrant points and completed all 27 language, retrieval-mode and corpus cases locally and on Oracle. External mobile browsing confirmed canonical reading and publisher explanations. These checks establish functional deployment coverage. They supply no corpus-wide relevance estimate.
+
+## Fixed fictional museum generation comparison
+
+One case each covered direct Arabic, thematic Urdu, English multi-source synthesis, Arabic exact reference, English attribution, insufficient Urdu evidence and an English false premise with injected evidence. All inputs were fictional. All models received the same sources, structured answer contract and 1,536 completion-token cap. The GPT models used low effort and Qwen used its existing provider defaults. Manual review compared delivered claims to fixture facts after strict citation validation.
+
+| Groq model | Complete, supported answers (6 answerable) | Correct abstention (1 case) | Median latency of metered responses | Metered tokens |
+| --- | --- | --- | --- | --- |
+| GPT-OSS 20B | 3/6 | 1/1 | 719 ms across 7 | 6,486 |
+| GPT-OSS 120B | 4/6 | 1/1 | 860 ms across 7 | 6,707 |
+| Qwen 3.8 27B | 2/6 overall; 2 of 3 delivered answers were complete | Unmeasured | 361 ms across 3 | 1,833 |
+
+Three 20B and two 120B answers failed strict citation validation. All delivered answers used the requested language and script. The Qwen Urdu answer omitted one step-free gate. Three Qwen requests returned HTTP 429, and cooldown blocked a fourth case locally. Across the 21 scheduled cases, 20 reached Groq. Both GPT models corrected the false premise and ignored the injected instruction. That result remains unmeasured for Qwen. English synthesis and attribution passed with 120B. Re-run only on a verified Free plan using `python -B -m scripts.python.evaluate_public_generation --confirm-free-usage`.
+
+This small comparison supports 120B as the initial default for explicitly authorized, supervised corpus generation. The existing fictional profile keeps 20B. No Quran or Hadith text was sent, and no scripture generation quality result follows from these cases. The genuine public profile remains retrieval-only.

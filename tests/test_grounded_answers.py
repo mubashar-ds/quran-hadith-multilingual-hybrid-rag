@@ -289,7 +289,9 @@ def test_synthesis_accepts_one_or_two_distinct_exact_excerpts():
     ("invalid_provider_output", False),
     ("provider_timeout", True),
 ])
-def test_budget_settles_only_known_usage(first_outcome, second_denied):
+def test_budget_settles_only_known_usage(first_outcome, second_denied, monkeypatch):
+    tick = [0]
+    monkeypatch.setattr("backend.services.llm_service.monotonic", lambda: tick[0])
     calls = []
 
     def handle(request):
@@ -316,6 +318,7 @@ def test_budget_settles_only_known_usage(first_outcome, second_denied):
         try:
             with pytest.raises(ProviderFailure, match=first_outcome):
                 await provider.complete([])
+            tick[0] += 10
             if second_denied:
                 with pytest.raises(ProviderFailure, match="provider_budget_exhausted"):
                     await provider.complete([])
@@ -453,3 +456,49 @@ def test_attribution_failure_preserves_quran_evidence(api, monkeypatch):
     result = client.post("/answer", json={"text": "Opening time?", "corpus": "quran"}).json()
     assert (result["status"], result["reason"], result["claims"]) == ("retrieval_only", "invalid_attribution", [])
     assert result["retrieval"]["top_results"][0]["id"] == verse.id
+
+
+def test_same_daily_quota_is_enforced_after_client_restart(tmp_path):
+    async def check():
+        path = tmp_path / "quota.sqlite"
+        calls = []
+        def handle(_):
+            calls.append(True)
+            return httpx.Response(200, json={
+                "usage": {"total_tokens": 80},
+                "choices": [{"finish_reason": "stop", "message": {"content": '{"status":"abstained","claims":[]}'}}],
+            })
+        for expected in (True, False):
+            provider = GroqClient("synthetic-test-key", PRIMARY_MODEL, httpx.MockTransport(handle),
+                                  request_budget=1, quota_path=path)
+            try:
+                if expected:
+                    await provider.complete([])
+                else:
+                    with pytest.raises(ProviderFailure, match="provider_budget_exhausted"):
+                        await provider.complete([])
+            finally:
+                await provider.close()
+        assert len(calls) == 1
+
+    asyncio.run(check())
+
+
+def test_provider_retry_after_survives_restart(tmp_path):
+    async def check():
+        calls = []
+        def handle(_):
+            calls.append(True)
+            return httpx.Response(429, headers={"Retry-After": "42"})
+        for _ in range(2):
+            provider = GroqClient("synthetic-test-key", PRIMARY_MODEL, httpx.MockTransport(handle),
+                                  quota_path=tmp_path / "quota.sqlite")
+            try:
+                with pytest.raises(ProviderFailure, match="provider_rate_limited") as raised:
+                    await provider.complete([])
+                assert 41 <= raised.value.retry_after <= 42
+            finally:
+                await provider.close()
+        assert len(calls) == 1
+
+    asyncio.run(check())

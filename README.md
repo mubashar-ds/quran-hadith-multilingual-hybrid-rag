@@ -6,37 +6,41 @@ The workbench supports Arabic, Urdu and English. Readers can compare retrieval m
 
 ## Demonstration
 
-The actual-corpus deployment runs privately on Oracle Cloud. There is no public live endpoint or recording link in this release. A recorded walkthrough is the planned permanent demo. The source-only [fictional demo](docs/ORACLE_DEPLOYMENT.md#local-production-topology-check) can be reproduced locally. See the [evaluation](docs/EVALUATION.md) and [grounded-answer notes](docs/GROUNDED_ANSWERS.md) for measured behavior.
+[Live Demo](https://rag.mubashar.tech)
+
+Public search and reading cover **6,236 Quran verses across 114 Surahs** and **2,220 selected HadeethEnc narrations**. All **8,456 records** carry Arabic, Urdu and English text. The library shows canonical text, publisher explanations and source references. Hosted generation is disabled on the public site. The separate historical 13,199-passage research index runs privately.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    UI["React workbench"] --> Edge["Caddy HTTPS"]
+    UI["React workbench"] --> Tunnel["Cloudflare Named Tunnel"]
+    Tunnel --> Edge["Caddy loopback origin"]
     Edge --> API["FastAPI"]
     API --> BGE["Local BGE-M3"]
     BGE --> Q["Qdrant: cosine, learned sparse, native RRF"]
     Q -->|"ranked corpus-qualified IDs"| API
     API -->|"canonical evidence and references"| PG["PostgreSQL"]
-    API -.->|"authorized, bounded context"| LLM["Groq GPT-OSS 20B"]
+    API -.->|"authorized, bounded context"| LLM["Groq GPT-OSS (optional private profile)"]
     LLM -.->|"structured draft"| API
     API -->|"evidence, timings and validated excerpts"| Edge
 ```
 
-1. The API normalizes query text and encodes it with the pinned local BGE-M3 model. The requested Quran, Bukhari or combined scope filters each retrieval branch.
+1. The API normalizes query text and encodes it with the pinned local BGE-M3 model. The requested Quran, Hadith or combined scope filters each retrieval branch.
 2. Qdrant ranks by dense cosine similarity, learned sparse weights, or native reciprocal rank fusion over both branches. Ranking scores are ordering signals. The API hydrates ranked IDs from PostgreSQL and checks their alignment before returning canonical multilingual evidence.
-3. When authorized, the API sends bounded excerpts to GPT-OSS 20B. It distinguishes source explanations from interpretations, validates citation membership and verbatim excerpts, and checks for common attribution errors. Abstention or provider failure preserves the retrieved evidence. Citation validation does not establish that a passage entails the generated claim.
+3. An authorized private profile can send bounded excerpts to Groq. GPT-OSS 120B is a provisional candidate from fictional tests. Scripture answer quality remains unvalidated. It distinguishes source explanations from interpretations, validates citation membership and verbatim excerpts, and checks for common attribution errors. Abstention or provider failure preserves the retrieved evidence. Citation validation does not establish that a passage entails the generated claim.
 
 ## Corpus preparation
 
 The [research notebooks](notebooks/) document acquisition, refinement and alignment by Quran verse or Hadith source reference. Canonical display text is kept separate from normalized search input. Normalized Arabic supplies the **1,024-dimensional dense embeddings**. Normalized Arabic, Urdu and English together supply **learned sparse embeddings**. The pinned BAAI/bge-m3 checkpoint is revision `5617a9f61b028005a4858fdac845db406aefb181`. ColBERT output is disabled.
 
-Bukhari preparation validates source references and whole-narration token lengths. It excludes 290 compound references, 19 source mismatches and four over-context narrations. Checksummed, resumable embedding batches feed repeatable ingestion with deterministic corpus-qualified IDs. [Ingestion and setup](dev/README.md)
+The historical Bukhari preparation validates source references and whole-narration token lengths. It excludes 290 compound references, 19 source mismatches and four over-context narrations. Checksummed, resumable embedding batches feed repeatable ingestion with deterministic corpus-qualified IDs. [Ingestion and setup](dev/README.md)
 
 ## Measured results
 
 | Scope | Result |
 | --- | --- |
+| Public publisher index | **8,456 matching PostgreSQL records and Qdrant points**. All **27 language, retrieval-mode and corpus combinations** passed locally and on Oracle. The owner confirmed reading and publisher explanations in an external mobile browser. |
 | Historical research index | **13,199 passages**, comprising 6,236 Quran verses and 6,963 eligible Bukhari narrations |
 | Historical GPU encoding | 6,963 narrations in **649.51 s** on a Tesla T4, excluding setup and packaging |
 | Historical local benchmark | **519 ms p50 / 604 ms p95** over 30 warmed combined-hybrid HTTP requests, one FP32 CPU worker with four Torch threads |
@@ -49,13 +53,13 @@ The pilot judgments are preliminary and incomplete. Thematic Recall@5 is omitted
 
 ## Deployment and reproduction
 
-The verified private Oracle deployment uses **VM.Standard.E5.Flex in UAE East (Dubai)** with **Ubuntu 24.04 x86-64, two vCPUs and 8 GB nominal RAM**. Two independent Compose projects run Caddy, React, FastAPI, PostgreSQL and Qdrant. The browser reaches Caddy through SSH tunneling. Databases and the API stay on private container networks. A single local CPU encoder serves each stack. Hosted generation on the corpus stack is opt-in by authorized corpus. The current host uses temporary trial credits. Permanent hosting is unconfirmed. [Oracle deployment](docs/ORACLE_DEPLOYMENT.md) | [Private corpus runbook](docs/AUTHORIZED_CORPUS_DEPLOYMENT.md)
+The public service runs on **Oracle VM.Standard.E5.Flex in UAE East (Dubai)** with **Ubuntu 24.04 x86-64, two vCPUs and 8 GB nominal RAM**. Docker Compose runs Caddy, FastAPI, PostgreSQL and Qdrant. The React build is served by Caddy. Cloudflare terminates public HTTPS and tunnels to Caddy on loopback port 18080. FastAPI and both data stores stay internal. The one local CPU encoder serves the public search requests. Oracle hosting uses temporary trial credits. [Public deployment runbook](docs/PUBLIC_CORPUS_DEPLOYMENT.md) | [Private corpus runbook](docs/AUTHORIZED_CORPUS_DEPLOYMENT.md)
 
 1. Run the [source-only tests and build](dev/README.md#source-only-verification) using Python 3.11 and Node.js 22. Unit tests need no model checkpoint, corpus, hosted key, or database service.
 2. Run the [fictional Compose demo](docs/ORACLE_DEPLOYMENT.md#local-production-topology-check) with the verified model checkpoint. It starts with hosted generation disabled.
 3. For an independently authorized dataset, review the [source terms](docs/DATA_PROVENANCE.md), then follow the [input and ingestion instructions](dev/README.md#provision-authorized-data-outside-the-source-tree).
 
-The latest local checks passed **75 backend tests**, **16 React tests**, **five offline fictional smoke cases**, the strict frontend build, and Compose rendering. See [publication checks](docs/PUBLICATION.md) for the boundary between releasing source and operating a public service.
+The latest local checks passed **85 backend tests**, **18 React tests**, **five offline fictional smoke cases**, the strict frontend build, and Compose rendering. GitHub Actions runs backend and frontend tests, offline smoke cases, the production frontend build and Compose validation on pull requests, pushes to main and version tags. It deploys nothing. The owner follows the manual deployment runbook. See [publication checks](docs/PUBLICATION.md) for the boundary between releasing source and operating a public service.
 
 ## Repository layout
 
@@ -68,6 +72,10 @@ The latest local checks passed **75 backend tests**, **16 React tests**, **five 
 | `docs/` | Setup, provenance, evaluation, and deployment notes |
 
 ## Sources and attribution
+
+**Public editions.** The Arabic Quran uses Tanzil Simple Clean v1.1. The QuranEnc translations use English edition code english_saheeh v1.1.2 and Muhammad Junagarhi Urdu v1.1.3. The English export credits QuranEnc and identifies no individual translator. The selected HadeethEnc narrations use Arabic v1.8.0, English v1.25.0 and Urdu v1.36.0, aligned by publisher ID. The interface retains source notices and publisher notes. [Tanzil](https://tanzil.net/docs/Text_License) | [QuranEnc](https://quranenc.com/en/home/about/terms-of-use) | [HadeethEnc](https://hadeethenc.com/en/home#terms)
+
+**Research sources.**
 
 - **Risan Bagja Pradana's Quran JSON v3.1.2** credits QuranEnc for Uthmani Arabic, Tanzil for transliteration, Umm Muhammad / Saheeh International for English, and Abul A'la Maududi for Urdu. The package declares CC BY-SA 4.0. The underlying translation editions and rights require separate confirmation. [Pinned source credits](https://raw.githubusercontent.com/risan/quran-json/v3.1.2/README.md)
 - **Tanzil Simple Clean v1.1** supplied the research Arabic search input. Tanzil's terms require attribution and notices for verbatim copies, prohibit changes to the text, and state noncommercial use for the translations it supplies. [Text terms](https://tanzil.net/docs/text_license) | [Translation terms](https://tanzil.net/trans/)

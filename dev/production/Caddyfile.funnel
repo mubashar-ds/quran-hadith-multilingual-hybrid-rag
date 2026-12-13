@@ -1,0 +1,87 @@
+{
+	admin off
+	auto_https off
+	servers {
+		timeouts {
+			read_header 5s
+			read_body 10s
+			write 45s
+			idle 20s
+		}
+		max_header_size 16KB
+	}
+}
+
+:8080 {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		X-Robots-Tag noindex
+	}
+
+	@search {
+		method POST
+		path /search
+		header_regexp Content-Type (?i)^application/json(?:\s*;.*)?$
+	}
+	handle @search {
+		request_body {
+			max_size 8192
+		}
+		reverse_proxy api:8000 {
+			transport http {
+				response_header_timeout 35s
+			}
+		}
+	}
+
+	@dataset {
+		method GET
+		path /dataset
+	}
+	handle @dataset {
+		header Cache-Control no-store
+		reverse_proxy api:8000 {
+			transport http {
+				response_header_timeout 5s
+			}
+		}
+	}
+
+	@library {
+		method GET
+		path_regexp {$RAG_PUBLIC_LIBRARY_REGEXP:^$}
+	}
+	handle @library {
+		header Cache-Control no-store
+		reverse_proxy api:8000 {
+			transport http {
+				response_header_timeout 10s
+			}
+		}
+	}
+
+	@page {
+		method GET HEAD
+		path /
+	}
+	handle @page {
+		root * /srv
+		file_server
+	}
+
+	@assets {
+		method GET HEAD
+		path_regexp ^/static/(js|css|media)/[A-Za-z0-9_.-]+\.(js|css|woff2?|png|svg|jpg|webp|js\.LICENSE\.txt)$
+	}
+	handle @assets {
+		root * /srv
+		file_server
+	}
+
+	handle {
+		respond 404
+	}
+}

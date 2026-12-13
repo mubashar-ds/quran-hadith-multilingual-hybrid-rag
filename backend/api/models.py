@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from backend.services.public_corpus import Credit
+
 Mode = Literal["semantic", "lexical", "hybrid"]
 Corpus = Literal["quran", "hadith", "both"]
 
@@ -16,7 +18,7 @@ class Query(BaseModel):
 class VerseResult(BaseModel):
     corpus: Literal["quran"] = "quran"
     id: str
-    score: float
+    score: float | None
     reference: str
     quran_id: int
     surah_id: int
@@ -30,6 +32,7 @@ class VerseResult(BaseModel):
     surah_name_ur: str
     surah_name_en: str
     transliteration: str
+    source_notes: dict[str, str] | None = None
 
 
 class HadithResult(BaseModel):
@@ -40,20 +43,22 @@ class HadithResult(BaseModel):
     source_reference: str
     chapter_id: int
     reference: str
-    score: float
+    score: float | None
     arabic_text: str
     urdu_text: str
     english_text: str
+    source_notes: dict[str, str] | None = None
 
 
 class SearchResponse(BaseModel):
-    dataset_kind: Literal["private_research", "fictional_demo"] = "private_research"
+    dataset_kind: Literal["private_research", "fictional_demo", "public_corpus"] = "private_research"
     query: str
     processed_query: str
     mode: Mode
     corpus: Corpus
     top_results: list[VerseResult | HadithResult]
     latency_ms: dict[str, float]
+    exact_match: bool = False
 
 
 class DatasetCounts(BaseModel):
@@ -62,10 +67,11 @@ class DatasetCounts(BaseModel):
 
 
 class DatasetStatus(BaseModel):
-    kind: Literal["private_research", "fictional_demo"] = "private_research"
+    kind: Literal["private_research", "fictional_demo", "public_corpus"] = "private_research"
     collection: str
     indexed_passages: int
     counts: DatasetCounts
     consistent: bool
     authorized_corpora: list[str]
     provider_configured: bool
+    sources: list[Credit] | None = None
